@@ -1,101 +1,75 @@
-# Nexora AI Website
+# Nexora Web
 
-A modern, responsive website for Nexora AI - Realistic AI Chat Companions mobile application.
+The web app for Nexora (AI companions). Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4.
 
-## Features
-
-- 🚀 Modern, responsive design
-- 📱 Mobile-optimized interface
-- 🎨 Beautiful gradient animations
-- 📄 Family Policy page
-- 🗑️ Account deletion guide
-- 📊 App-ads.txt for monetization
-
-## Pages
-
-- **Home** (`/`) - Main landing page with app features and download links
-- **Family Policy** (`/family-policy`) - Google Play Families Policy compliance page
-- **Delete Account Guide** (`/delete-account`) - Step-by-step account deletion instructions
-- **App Ads** (`/app-ads.txt`) - Google AdMob configuration
-
-## Local Development
-
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
-
-2. Start the development server:
-   ```bash
-   npm run dev
-   ```
-
-3. Open your browser and visit `http://localhost:3000`
-
-## Production Deployment
-
-### Railway.com Deployment
-
-1. Install Railway CLI:
-   ```bash
-   npm install -g @railway/cli
-   ```
-
-2. Login to Railway:
-   ```bash
-   railway login
-   ```
-
-3. Deploy to Railway:
-   ```bash
-   railway up
-   ```
-
-The app will be automatically deployed and you'll get a live URL.
-
-### Manual Deployment
-
-1. Install dependencies:
-   ```bash
-   npm install --production
-   ```
-
-2. Start the server:
-   ```bash
-   npm start
-   ```
-
-## Environment Variables
-
-- `PORT` - Server port (default: 3000)
-
-## Project Structure
+It uses the same backend flow as the mobile app:
 
 ```
-nexora-web/
-├── public/                 # Static HTML files
-│   ├── index.html         # Main landing page
-│   ├── nexora_family_policy.html
-│   ├── delete_account_guide.html
-│   └── app-ads.txt
-├── server.js              # Express server
-├── package.json           # Dependencies and scripts
-├── railway.json          # Railway deployment config
-└── README.md             # This file
+Browser  ->  Node API (Express, Firebase ID token)  ->  Python chat service
 ```
 
-## Technologies Used
+Characters and scenes come from the Node `/mix_profiles` and `/scenarios` endpoints. There is no store-style content filtering on the web.
 
-- **Node.js** - Runtime environment
-- **Express.js** - Web framework
-- **HTML5** - Markup
-- **CSS3** - Styling with modern features
-- **Railway** - Cloud hosting platform
+## What is in it
 
-## License
+- Landing page, Google / guest sign in, onboarding (name, age, language)
+- Discover (swipe deck + grid, search, category and vibe filters), Scenes, character detail
+- Chat with typing indicator, message menu (copy, report, retry), blurred media for free users, daily quota
+- Chats list with unread badges, swipe / hover delete, block, report, share
+- Create your own character (paid plans), AI "write it for me"
+- Plans and Razorpay checkout (INR), same Firestore writes as the app
+- Me: profile, language, reports and blocked, support, legal pages, delete account
+- Layouts:
+  - Phone (< 768px): full-screen pages, bottom tab bar, sheets from the bottom
+  - Tablet and desktop: side nav; chat opens inside a phone frame with the chat list and character info placed around it depending on free width (three, two or one column modes); sheets stay inside the frame
 
-MIT License - see LICENSE file for details.
+## Setup
 
-## Support
+```bash
+npm install
+cp .env.example .env.local   # fill in the values below
+npm run dev                  # http://localhost:3000
+```
 
-For support, email support@nexoraai.com or visit our website.
+### Environment
+
+| Variable | Notes |
+| --- | --- |
+| `NEXT_PUBLIC_API_URL` | The Node API base URL |
+| `NEXT_PUBLIC_IMAGE_HOST` | Optional. Empty means it is read from Firestore like the app |
+| `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_APP_ID` | From a **Web app** in the Firebase console (same project as the mobile app) |
+| `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `..._AUTH_DOMAIN`, `..._STORAGE_BUCKET`, `..._MESSAGING_SENDER_ID` | Defaults to the Nexora project |
+| `NEXT_PUBLIC_SITE_URL` | Used for metadata and share links |
+
+### Razorpay
+
+The web app never holds Razorpay keys. It asks the Node API for an order and the Node API returns the public key id. Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` on the **Node** service (Railway variables). If they are missing, Node falls back to Firestore `global_settings/data.payment_config`.
+
+### Firebase checklist
+
+1. Register a Web app in the Firebase project and copy `apiKey` and `appId`.
+2. Authentication: enable Google, and Anonymous if you want "Continue as guest".
+3. Authentication > Settings > Authorized domains: add your web domain (and `localhost`).
+
+## Scripts
+
+```bash
+npm run dev         # development
+npm run typecheck   # tsc --noEmit
+npm run build       # production build
+npm start           # production server (used on Railway)
+```
+
+## Deploy (Railway)
+
+`railway.json` runs `npm start` and checks `/health`. Set the `NEXT_PUBLIC_*` variables as build-time variables, because Next inlines them during `npm run build`.
+
+## Legacy pages
+
+`/family-policy`, `/delete-account` and `/app-ads.txt` are still served from `public/` (the first two through rewrites in `next.config.ts`).
+
+## Not included yet
+
+- Sign in with Apple
+- Push notifications
+- Razorpay is INR only
