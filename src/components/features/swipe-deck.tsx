@@ -149,7 +149,7 @@ export function SwipeDeck({ profiles }: { profiles: Profile[] }) {
 
   return (
     <div className="mx-auto w-full max-w-[400px]">
-      <div className="relative aspect-[3/4.1] max-h-[max(380px,calc(100dvh-440px))] w-full">
+      <div className="relative aspect-[3/4.1] max-h-[max(380px,calc(100dvh-390px))] w-full">
         {profiles[index + 2] ? <DeckCard profile={profiles[index + 2]} depth={2} /> : null}
         {profiles[index + 1] ? <DeckCard profile={profiles[index + 1]} depth={1} /> : null}
         <AnimatePresence custom={dir} initial={false}>

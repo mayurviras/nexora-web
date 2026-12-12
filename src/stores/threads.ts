@@ -27,7 +27,8 @@ const EMPTY: Thread = { messages: [], status: "idle", error: "", typing: false }
 interface ThreadsState {
   threads: Record<string, Thread>;
   load(kind: ChatKind, id: string, force?: boolean): Promise<void>;
-  send(target: ChatTarget, text: string, spicy: boolean): Promise<SendResult>;
+  /** `prepare` runs just before the message goes out, after it is already on screen. */
+  send(target: ChatTarget, text: string, spicy: boolean, prepare?: () => Promise<void>): Promise<SendResult>;
   retry(target: ChatTarget, messageId: string, spicy: boolean): void;
   clear(kind: ChatKind, id: string): Promise<void>;
 }
@@ -135,19 +136,12 @@ export const useThreads = create<ThreadsState>((set, get) => {
       }
     },
 
-    async send(target, raw, spicy) {
+    async send(target, raw, spicy, prepare) {
       const text = raw.trim();
       if (!text) return { ok: false, reason: "empty" };
       const key = chatKey(target.kind === "s", target.id);
 
-      const paid = activePlanId(usePlan.getState().sub) !== "free";
-      if (!paid) {
-        const quota = await consumeFreeQuota(spicy);
-        if (!quota.allowed) return { ok: false, reason: "quota", quota };
-      } else if (spicy && !canSendAdult()) {
-        return { ok: false, reason: "adult-limit" };
-      }
-
+      // The message shows up at once. The allowance checks run behind it, and it is taken back if they fail.
       const message: ChatMessage = {
         id: nextMessageId(),
         role: "user",
@@ -156,7 +150,24 @@ export const useThreads = create<ThreadsState>((set, get) => {
         status: "sending",
       };
       patch(key, (t) => ({ messages: [...t.messages, message], status: "ready" }));
-      enqueue(key, () => deliver(target, key, message.id, text, spicy && paid));
+      const takeBack = () => patch(key, (t) => ({ messages: t.messages.filter((m) => m.id !== message.id) }));
+
+      const paid = activePlanId(usePlan.getState().sub) !== "free";
+      if (!paid) {
+        const quota = await consumeFreeQuota(spicy);
+        if (!quota.allowed) {
+          takeBack();
+          return { ok: false, reason: "quota", quota };
+        }
+      } else if (spicy && !canSendAdult()) {
+        takeBack();
+        return { ok: false, reason: "adult-limit" };
+      }
+
+      enqueue(key, async () => {
+        await prepare?.();
+        await deliver(target, key, message.id, text, spicy && paid);
+      });
       return { ok: true };
     },
 

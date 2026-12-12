@@ -3,7 +3,7 @@
 import { SearchX } from "lucide-react";
 import { useMemo, useState } from "react";
 import { SceneCard, SceneListSkeleton } from "@/components/features/cards";
-import { ChipRow, SearchField } from "@/components/features/search-field";
+import { ChipRow } from "@/components/features/search-field";
 import { Page } from "@/components/layout/page";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
@@ -32,7 +32,6 @@ export default function ScenesPage() {
       subtitle="Step into a story and play it out"
       toolbar={
         <div className="space-y-3">
-          <SearchField value={filter.query} onChange={(query) => patch({ query })} placeholder="Search scenes" className="md:max-w-md" />
           <ChipRow>
             <Chip active={!filter.audience} onClick={() => patch({ audience: "" })}>
               All

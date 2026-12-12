@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type RefObject } from "react";
 
 export function useMediaQuery(query: string, serverDefault = false): boolean {
   return useSyncExternalStore(
@@ -35,25 +35,44 @@ export function useMounted(): boolean {
   return mounted;
 }
 
-/** Visible height with the on-screen keyboard taken out (iOS does not shrink 100dvh). */
-export function useVisualViewportHeight(enabled: boolean): number | null {
-  const [height, setHeight] = useState<number | null>(null);
+/**
+ * Keeps a full-screen view exactly on the visible part of the screen.
+ * When the keyboard opens, iOS scrolls the page and does not shrink it, which pushes the header away
+ * and leaves blank space. This sizes the view to the visual viewport and moves it with it, so the header
+ * stays put and only the message list gets shorter. It writes styles directly, so there is no re-render per frame.
+ */
+export function useVisualViewportFit(ref: RefObject<HTMLElement | null>, enabled: boolean) {
   useEffect(() => {
-    if (!enabled || !window.visualViewport) {
-      setHeight(null);
-      return;
-    }
+    const el = ref.current;
     const viewport = window.visualViewport;
-    const update = () => setHeight(Math.round(viewport.height));
-    update();
-    viewport.addEventListener("resize", update);
-    viewport.addEventListener("scroll", update);
-    return () => {
-      viewport.removeEventListener("resize", update);
-      viewport.removeEventListener("scroll", update);
+    if (!enabled || !el || !viewport) return;
+
+    let frame = 0;
+    const apply = () => {
+      frame = 0;
+      const top = Math.round(viewport.offsetTop);
+      el.style.height = `${Math.round(viewport.height)}px`;
+      el.style.transform = top ? `translate3d(0, ${top}px, 0)` : "";
+      // The page itself never needs to scroll; the browser only does it to reveal the focused field.
+      if (window.scrollY || document.documentElement.scrollTop) window.scrollTo(0, 0);
     };
-  }, [enabled]);
-  return height;
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(apply);
+    };
+
+    apply();
+    viewport.addEventListener("resize", schedule);
+    viewport.addEventListener("scroll", schedule);
+    window.addEventListener("scroll", schedule, { passive: true });
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      viewport.removeEventListener("resize", schedule);
+      viewport.removeEventListener("scroll", schedule);
+      window.removeEventListener("scroll", schedule);
+      el.style.height = "";
+      el.style.transform = "";
+    };
+  }, [ref, enabled]);
 }
 
 export function useElementSize<T extends HTMLElement>() {

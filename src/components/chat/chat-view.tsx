@@ -11,7 +11,7 @@ import { Avatar, CharImage } from "@/components/ui/char-image";
 import { EmptyState, Skeleton } from "@/components/ui/empty";
 import { Sheet } from "@/components/ui/sheet";
 import { useCatalogLoader, useTarget } from "@/hooks/use-catalog-views";
-import { useIsMobile, useVisualViewportHeight } from "@/hooks/use-media";
+import { useIsMobile, useVisualViewportFit } from "@/hooks/use-media";
 import { useSpicyChat } from "@/hooks/use-spicy";
 import { isAdultText } from "@/lib/adult-detector";
 import { chatHref } from "@/lib/targets";
@@ -76,7 +76,8 @@ export function ChatView({ kind, id, framed, onInfo, hideInfo }: Props) {
   const blocked = useBlocked((s) => s.ids.has(id));
   const chatItem = useChats((s) => s.items.find((c) => c.characterId === id && c.isScene === (kind === "s")));
   const isMobile = useIsMobile();
-  const viewportHeight = useVisualViewportHeight(!framed && isMobile);
+  const frame = useRef<HTMLDivElement>(null);
+  useVisualViewportFit(frame, !framed && isMobile);
 
   const paywall = usePaywall();
   const showPaywall = paywall.show;
@@ -202,9 +203,8 @@ export function ChatView({ kind, id, framed, onInfo, hideInfo }: Props) {
       if (!target) return false;
       stick.current = true;
       const spicyMode = spicyOn || isAdultText(text);
-      // The server reads the chat's spicy flag, so keep it in line with the plan before sending.
-      await syncSpicyFlag();
-      const result = await send(target, text, spicyMode);
+      // The server reads the chat's spicy flag, so it is kept in line with the plan just before sending.
+      const result = await send(target, text, spicyMode, syncSpicyFlag);
       if (result.ok) {
         noteAdultMessage(text);
         return true;
@@ -245,10 +245,7 @@ export function ChatView({ kind, id, framed, onInfo, hideInfo }: Props) {
   }
 
   return (
-    <div
-      className="relative flex h-full min-h-0 flex-col bg-bg"
-      style={viewportHeight ? { height: viewportHeight } : undefined}
-    >
+    <div ref={frame} className="relative flex h-full min-h-0 flex-col bg-bg">
       <header className={cn("flex shrink-0 items-center gap-1 border-b border-line bg-bg/92 px-2 py-2 backdrop-blur-xl", !framed && "pt-[calc(var(--safe-top)+8px)]")}>
         {!framed ? <BackButton fallback="/chats" className="ml-0" /> : null}
         {target ? (

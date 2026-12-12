@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { CardGridSkeleton, CharacterCard } from "@/components/features/cards";
 import { ContinueStrip } from "@/components/features/continue-strip";
-import { ChipRow, SearchField } from "@/components/features/search-field";
+import { ChipRow } from "@/components/features/search-field";
 import { SwipeDeck } from "@/components/features/swipe-deck";
 import { Page } from "@/components/layout/page";
 import { Button, IconButton } from "@/components/ui/button";
@@ -32,7 +32,6 @@ export default function DiscoverPage() {
   useAuth((s) => s.profile.name);
 
   const [stored, setStored] = useState<Mode | null>(null);
-  const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [tag, setTag] = useState("");
 
@@ -51,8 +50,8 @@ export default function DiscoverPage() {
     const available = new Set(countBy(profiles, (p) => p.tags).map(([name]) => name));
     return VIBE_TAGS.filter((t) => available.has(t));
   }, [profiles]);
-  const filtered = useMemo(() => filterProfiles(profiles, { category, tag, query }), [profiles, category, tag, query]);
-  const filtering = Boolean(query || category || tag);
+  const filtered = useMemo(() => filterProfiles(profiles, { category, tag, query: "" }), [profiles, category, tag]);
+  const filtering = Boolean(category || tag);
 
   const allChip = (
     <Chip
@@ -111,7 +110,6 @@ export default function DiscoverPage() {
       }
       toolbar={
         <div className="space-y-3">
-          <SearchField value={query} onChange={setQuery} placeholder="Search by name, city or vibe" className="md:max-w-md" />
           <div className="md:hidden">
             <ChipRow>
               {allChip}
@@ -147,12 +145,11 @@ export default function DiscoverPage() {
         <EmptyState
           icon={<SearchX className="size-7" />}
           title="No one matches"
-          text="Try a different name or clear the filters."
+          text="Try a different filter or clear the filters."
           action={
             <Button
               variant="secondary"
               onClick={() => {
-                setQuery("");
                 setCategory("");
                 setTag("");
               }}

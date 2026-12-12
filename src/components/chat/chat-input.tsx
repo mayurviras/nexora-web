@@ -39,13 +39,14 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
     const value = text.trim();
     if (!value || sending.current || disabled) return;
     sending.current = true;
+    // Focus has to stay inside this tap. Refocusing after an await is ignored on iPhones and the keyboard would close.
+    area.current?.focus({ preventScroll: true });
     setText("");
     try {
       const ok = await onSend(value);
       if (!ok) setText((current) => current || value);
     } finally {
       sending.current = false;
-      area.current?.focus({ preventScroll: true });
     }
   };
 
@@ -81,6 +82,11 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
       <button
         type="submit"
         aria-label="Send message"
+        // Pressing send must not take focus from the box, or the keyboard drops.
+        onMouseDown={(event) => event.preventDefault()}
+        onPointerDown={(event) => {
+          if (event.pointerType !== "mouse") event.preventDefault();
+        }}
         disabled={!canSend}
         className={cn(
           "flex size-11 shrink-0 items-center justify-center rounded-full transition-[background,transform,opacity] duration-150 active:scale-90",
