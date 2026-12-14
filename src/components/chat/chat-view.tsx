@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, Copy, EllipsisVertical, Flag, Flame, Info, UserX } from "lucide-react";
+import { ArrowDown, Copy, EllipsisVertical, Flag, Flame, Info, Loader2, UserX } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BackButton } from "@/components/layout/page";
@@ -208,15 +208,28 @@ export function ChatView({ kind, id, framed, onInfo, hideInfo }: Props) {
       const result = await send(target, text, spicyMode, syncSpicyFlag);
       if (result.ok) {
         noteAdultMessage(text);
+        if (result.spicyExhausted && spicyOn) {
+          await spicy.disable({ silent: true });
+          showPaywall({ kind: "on-demand", spicy: true });
+        } else if (result.totalExhausted) {
+          showPaywall(paid ? { kind: "on-demand", spicy: spicyOn } : { kind: "generic" });
+        }
         return true;
       }
-      if (result.reason === "quota") showPaywall({ kind: "quota", quota: result.quota });
-      else if (result.reason === "adult-limit") {
+      if (result.reason === "quota") {
+        if (result.quota.block === "spicy" && spicyOn) {
+          await spicy.disable({ silent: true });
+        }
+        showPaywall({ kind: "quota", quota: result.quota });
+      } else if (result.reason === "adult-limit") {
+        if ((result.spend?.block === "daily-spicy" || result.spend?.spicy) && spicyOn) {
+          await spicy.disable({ silent: true });
+        }
         showPaywall({ kind: "on-demand", spicy: Boolean(result.spend?.spicy || spicyOn) });
       }
       return false;
     },
-    [target, send, showPaywall, spicyOn, syncSpicyFlag, noteAdultMessage],
+    [target, send, showPaywall, spicyOn, syncSpicyFlag, noteAdultMessage, spicy, paid],
   );
 
   const turnOnFromInvite = useCallback(async () => {
@@ -274,11 +287,16 @@ export function ChatView({ kind, id, framed, onInfo, hideInfo }: Props) {
         {!paid && !framed ? <PlanBadgeLink /> : null}
         {target ? (
           <IconButton
-            label={spicyOn ? "Turn off Spicy Chat" : "Turn on Spicy Chat"}
+            label={spicy.busy ? "Updating Spicy Chat" : spicyOn ? "Turn off Spicy Chat" : "Turn on Spicy Chat"}
             onClick={() => spicy.toggle()}
+            disabled={spicy.busy}
             className={spicyOn ? "text-accent" : undefined}
           >
-            <Flame className={cn("size-5", spicyOn && "fill-accent/30")} />
+            {spicy.busy ? (
+              <Loader2 className="size-5 animate-spin" />
+            ) : (
+              <Flame className={cn("size-5", spicyOn && "fill-accent/30")} />
+            )}
           </IconButton>
         ) : null}
         {onInfo ? (
@@ -420,7 +438,7 @@ export function ChatView({ kind, id, framed, onInfo, hideInfo }: Props) {
           onClose={() => setMenuOpen(false)}
           target={target}
           actions={actions}
-          spicy={{ on: spicyOn, onToggle: () => spicy.toggle() }}
+          spicy={{ on: spicyOn, busy: spicy.busy, onToggle: () => spicy.toggle() }}
         />
       ) : null}
       {target ? (

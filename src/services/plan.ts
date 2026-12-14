@@ -18,6 +18,9 @@ export interface MessageSpendResult {
   spicy: boolean;
   block: MessageSpendBlock;
   usedOnDemand: boolean;
+  /** Remaining after a successful spend. null means unlimited. */
+  totalLeftAfter?: number | null;
+  spicyLeftAfter?: number | null;
 }
 
 /** Spicy Chat can turn on when the user still has spicy allowance. */
@@ -123,7 +126,25 @@ export async function consumePaidMessage(spicy: boolean): Promise<MessageSpendRe
     "subscription.onDemandSpicyRemaining": onDemandSpicy,
   }).catch(() => {});
 
-  return peek;
+  usePlan.getState().set({
+    ...sub,
+    usageDay: today,
+    totalCount,
+    spicyCount,
+    adultDay: today,
+    adultCount: spicyCount,
+    onDemandTotalRemaining: onDemandTotal,
+    onDemandSpicyRemaining: onDemandSpicy,
+  });
+
+  const totalCap = info.dailyTotalMessageLimit;
+  const spicyCap = info.dailySpicyMessageLimit;
+  const totalLeftAfter =
+    totalCap === null ? null : Math.max(0, totalCap - totalCount) + onDemandTotal;
+  const spicyLeftAfter =
+    spicyCap === null ? null : Math.max(0, spicyCap - spicyCount) + onDemandSpicy;
+
+  return { ...peek, totalLeftAfter, spicyLeftAfter };
 }
 
 /** Legacy name used by older send paths. */

@@ -188,12 +188,38 @@ export async function fetchCharacterImages(id: string): Promise<string[]> {
 /* Chat                                                                        */
 /* -------------------------------------------------------------------------- */
 
+export interface ChatFollowup {
+  delayMs: number;
+  text: string;
+}
+
 export interface ChatReply {
   reply: string;
   mood?: string;
   imageUrl?: string;
   gifUrl?: string;
   opening?: string;
+  followups?: ChatFollowup[];
+}
+
+export interface ChatSendOptions {
+  spicyJustTurnedOff?: boolean;
+  lastMessage?: boolean;
+}
+
+function toFollowups(raw: unknown): ChatFollowup[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const items = raw
+    .map((item) => {
+      if (!item || typeof item !== "object") return null;
+      const row = item as Record<string, unknown>;
+      const text = str(row.text).trim();
+      const delay = typeof row.delay_ms === "number" ? row.delay_ms : Number(row.delay_ms);
+      if (!text) return null;
+      return { delayMs: Number.isFinite(delay) && delay > 0 ? delay : 2500, text };
+    })
+    .filter((item): item is ChatFollowup => Boolean(item));
+  return items.length ? items : undefined;
 }
 
 function toReply(raw: Record<string, unknown>): ChatReply {
@@ -203,6 +229,7 @@ function toReply(raw: Record<string, unknown>): ChatReply {
     imageUrl: str(raw.msg_image_url) || undefined,
     gifUrl: str(raw.msg_gif_url) || undefined,
     opening: str(raw.opening).trim() || undefined,
+    followups: toFollowups(raw.followups),
   };
 }
 
@@ -237,10 +264,21 @@ export async function getHistory(
   }
 }
 
-export async function sendChat(userId: string, characterId: string, message: string): Promise<ChatReply> {
+export async function sendChat(
+  userId: string,
+  characterId: string,
+  message: string,
+  options: ChatSendOptions = {},
+): Promise<ChatReply> {
   const res = await request<Record<string, unknown>>("/chat", {
     method: "POST",
-    body: { character_id: characterId, message, user_id: userId },
+    body: {
+      character_id: characterId,
+      message,
+      user_id: userId,
+      ...(options.spicyJustTurnedOff ? { spicy_just_turned_off: true } : {}),
+      ...(options.lastMessage ? { last_message: true } : {}),
+    },
   });
   return toReply(res);
 }
@@ -253,10 +291,21 @@ export async function startScene(characterId: string): Promise<ChatMessage[]> {
   return (res.data?.messages ?? []).map(normalizeMessage);
 }
 
-export async function sendScene(userId: string, characterId: string, message: string): Promise<ChatReply> {
+export async function sendScene(
+  userId: string,
+  characterId: string,
+  message: string,
+  options: ChatSendOptions = {},
+): Promise<ChatReply> {
   const res = await request<Record<string, unknown>>("/scenario/chat", {
     method: "POST",
-    body: { character_id: characterId, message, user_id: userId },
+    body: {
+      character_id: characterId,
+      message,
+      user_id: userId,
+      ...(options.spicyJustTurnedOff ? { spicy_just_turned_off: true } : {}),
+      ...(options.lastMessage ? { last_message: true } : {}),
+    },
   });
   return toReply(res);
 }

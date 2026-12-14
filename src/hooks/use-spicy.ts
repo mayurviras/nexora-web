@@ -4,10 +4,11 @@ import { useCallback, useState } from "react";
 import type { PaywallReason } from "@/components/plans/paywall";
 import type { ChatTarget } from "@/lib/types";
 import { errorMessage } from "@/lib/utils";
+import { markSpicyJustTurnedOff } from "@/services/chat-signals";
 import { disableSpicy, enableSpicy, peekPaidMessage } from "@/services/plan";
 import { peekFreeQuota } from "@/services/quota";
 import { writeSpicyOff, writeSpicyOn } from "@/services/spicy";
-import { useChats } from "@/stores/chats";
+import { chatKey, useChats } from "@/stores/chats";
 import { activePlanId, usePlan } from "@/stores/plan";
 import { toast } from "@/stores/ui";
 
@@ -17,7 +18,7 @@ export interface SpicyChat {
   planUnlocked: boolean;
   busy: boolean;
   enable(source?: "chat" | "profile"): Promise<boolean>;
-  disable(): Promise<void>;
+  disable(options?: { silent?: boolean }): Promise<void>;
   toggle(): Promise<void>;
   syncFlag(): Promise<void>;
 }
@@ -74,13 +75,16 @@ export function useSpicyChat(target: ChatTarget | null, showPaywall: (reason: Pa
     [target, busy, flag, showPaywall],
   );
 
-  const disable = useCallback(async () => {
+  const disable = useCallback(async (options?: { silent?: boolean }) => {
     if (!target || busy) return;
     setBusy(true);
     try {
       await writeSpicyOff(target);
       await disableSpicy(target.id);
-      toast.info("Back to regular chat. You can turn Spicy Chat on again anytime.", "Spicy Chat is off");
+      markSpicyJustTurnedOff(chatKey(target.kind === "s", target.id));
+      if (!options?.silent) {
+        toast.info("Back to regular chat. You can turn Spicy Chat on again anytime.", "Spicy Chat is off");
+      }
     } catch (error) {
       toast.error(errorMessage(error, "Could not turn off Spicy Chat."));
     } finally {

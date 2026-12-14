@@ -229,7 +229,7 @@ export function CharacterMenuSheet({
   actions: ReturnType<typeof useCharacterActions>;
   showProfile?: boolean;
   /** Adds the Spicy Chat row at the top. */
-  spicy?: { on: boolean; onToggle: () => void };
+  spicy?: { on: boolean; busy?: boolean; onToggle: () => void };
 }) {
   const run = (fn: () => void) => () => {
     onClose();
@@ -241,8 +241,14 @@ export function CharacterMenuSheet({
         {spicy ? (
           <MenuRow
             icon={<Flame className="size-[18px] text-accent" />}
-            label={spicy.on ? "Spicy Chat is on" : "Turn on Spicy Chat"}
-            onClick={run(spicy.onToggle)}
+            label={
+              spicy.busy
+                ? "Updating Spicy Chat…"
+                : spicy.on
+                  ? "Turn off Spicy Chat"
+                  : "Turn on Spicy Chat"
+            }
+            onClick={spicy.busy ? () => {} : run(spicy.onToggle)}
           />
         ) : null}
         {showProfile ? (

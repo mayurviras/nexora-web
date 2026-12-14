@@ -2,11 +2,12 @@ import { create } from "zustand";
 import { getHistory, nextMessageId, resetChat, resetScene, sendChat, sendScene, startScene } from "@/lib/api";
 import type { ChatKind, ChatMessage, ChatTarget } from "@/lib/types";
 import { errorMessage } from "@/lib/utils";
+import { consumeSpicyJustTurnedOff } from "@/services/chat-signals";
 import { consumePaidMessage, type MessageSpendResult } from "@/services/plan";
-import { consumeFreeQuota, type QuotaResult } from "@/services/quota";
+import { consumeFreeQuota, peekFreeQuota, type QuotaResult } from "@/services/quota";
 import { useAuth } from "./auth";
 import { chatKey } from "./chats";
-import { activePlanId, usePlan } from "./plan";
+import { activePlan, activePlanId, usageToday, usePlan } from "./plan";
 import { toast } from "./ui";
 
 export interface Thread {
@@ -21,7 +22,7 @@ export interface Thread {
 }
 
 export type SendResult =
-  | { ok: true }
+  | { ok: true; spicyExhausted?: boolean; totalExhausted?: boolean }
   | { ok: false; reason: "quota"; quota: QuotaResult }
   | { ok: false; reason: "adult-limit"; spend?: MessageSpendResult }
   | { ok: false; reason: "empty" };
@@ -49,6 +50,14 @@ interface ThreadsState {
 
 const queues = new Map<string, Promise<void>>();
 const loads = new Map<string, Promise<void>>();
+const followupTimers = new Map<string, number[]>();
+
+function clearFollowupTimers(key: string) {
+  const timers = followupTimers.get(key);
+  if (!timers?.length) return;
+  for (const timer of timers) window.clearTimeout(timer);
+  followupTimers.delete(key);
+}
 
 export const useThreads = create<ThreadsState>((set, get) => {
   const patch = (key: string, fn: (t: Thread) => Partial<Thread>) =>
@@ -60,14 +69,52 @@ export const useThreads = create<ThreadsState>((set, get) => {
   const mapMessage = (key: string, id: string, fn: (m: ChatMessage) => ChatMessage) =>
     patch(key, (t) => ({ messages: t.messages.map((m) => (m.id === id ? fn(m) : m)) }));
 
-  async function deliver(target: ChatTarget, key: string, messageId: string, text: string, spicy: boolean) {
+  function scheduleFollowups(key: string, followups: { delayMs: number; text: string }[]) {
+    clearFollowupTimers(key);
+    const timers: number[] = [];
+    for (const item of followups) {
+      const timer = window.setTimeout(() => {
+        patch(key, (t) => ({
+          typing: false,
+          messages: [
+            ...t.messages,
+            {
+              id: nextMessageId(),
+              role: "assistant",
+              content: item.text,
+              timestamp: Date.now() / 1000,
+            },
+          ],
+        }));
+      }, item.delayMs);
+      timers.push(timer);
+      // Brief typing pulse just before the follow-up lands.
+      const typingAt = Math.max(0, item.delayMs - 700);
+      timers.push(
+        window.setTimeout(() => {
+          patch(key, () => ({ typing: true }));
+        }, typingAt),
+      );
+    }
+    followupTimers.set(key, timers);
+  }
+
+  async function deliver(
+    target: ChatTarget,
+    key: string,
+    messageId: string,
+    text: string,
+    options: { spicyJustTurnedOff?: boolean; lastMessage?: boolean },
+  ) {
     const user = useAuth.getState().user;
     if (!user) throw new Error("Sign in again to keep chatting.");
     patch(key, () => ({ typing: true }));
     mapMessage(key, messageId, (m) => ({ ...m, status: "sending" }));
     try {
       const reply =
-        target.kind === "s" ? await sendScene(user.uid, target.id, text) : await sendChat(user.uid, target.id, text);
+        target.kind === "s"
+          ? await sendScene(user.uid, target.id, text, options)
+          : await sendChat(user.uid, target.id, text, options);
       const now = Date.now() / 1000;
       patch(key, (t) => {
         let messages = t.messages.map((m) => (m.id === messageId ? { ...m, status: undefined } : m));
@@ -91,6 +138,7 @@ export const useThreads = create<ThreadsState>((set, get) => {
         }
         return { messages, typing: false };
       });
+      if (reply.followups?.length) scheduleFollowups(key, reply.followups);
     } catch (error) {
       mapMessage(key, messageId, (m) => ({ ...m, status: "failed" }));
       patch(key, () => ({ typing: false }));
@@ -131,7 +179,6 @@ export const useThreads = create<ThreadsState>((set, get) => {
               ? { messages: await startScene(id), hasMore: false, nextBefore: null, nextBeforeId: null }
               : await getHistory(user.uid, id);
             const live = get().threads[key];
-            // Do not replace a thread that is mid-send; the server copy would be one message behind.
             if (live && (live.typing || live.messages.some((m) => m.status))) {
               patch(key, () => ({ status: "ready" }));
               return;
@@ -163,7 +210,6 @@ export const useThreads = create<ThreadsState>((set, get) => {
       if (!text) return { ok: false, reason: "empty" };
       const key = chatKey(target.kind === "s", target.id);
 
-      // The message shows up at once. The allowance checks run behind it, and it is taken back if they fail.
       const message: ChatMessage = {
         id: nextMessageId(),
         role: "user",
@@ -175,32 +221,55 @@ export const useThreads = create<ThreadsState>((set, get) => {
       const takeBack = () => patch(key, (t) => ({ messages: t.messages.filter((m) => m.id !== message.id) }));
 
       const paid = activePlanId(usePlan.getState().sub) !== "free";
+      let lastMessage = false;
+      let spicyExhausted = false;
+      let totalExhausted = false;
+
       if (!paid) {
+        const before = await peekFreeQuota(spicy);
+        if (before.allowed && before.remaining === 1) lastMessage = true;
         const quota = await consumeFreeQuota(spicy);
         if (!quota.allowed) {
           takeBack();
           return { ok: false, reason: "quota", quota };
         }
+        if (spicy && quota.remaining !== null) {
+          const spicyLeft = await peekFreeQuota(true);
+          if (!spicyLeft.allowed && spicyLeft.block === "spicy") spicyExhausted = true;
+        }
+        if (quota.remaining === 0) totalExhausted = true;
       } else {
+        const sub = usePlan.getState().sub;
+        const info = activePlan(sub);
+        if (!info.isUnlimited) {
+          const used = usageToday(sub);
+          const dailyLeft = Math.max(0, (info.dailyTotalMessageLimit ?? 0) - used.total);
+          const onDemand = Math.max(0, sub.onDemandTotalRemaining);
+          if (dailyLeft + onDemand === 1) lastMessage = true;
+        }
+
         const spend = await consumePaidMessage(spicy);
         if (!spend.allowed) {
           takeBack();
           return { ok: false, reason: "adult-limit", spend };
         }
+        if (spicy && spend.spicyLeftAfter === 0) spicyExhausted = true;
+        if (spend.totalLeftAfter === 0) totalExhausted = true;
       }
 
+      const spicyJustTurnedOff = consumeSpicyJustTurnedOff(key);
       enqueue(key, async () => {
         await prepare?.();
-        await deliver(target, key, message.id, text, spicy && paid);
+        await deliver(target, key, message.id, text, { spicyJustTurnedOff, lastMessage });
       });
-      return { ok: true };
+      return { ok: true, spicyExhausted, totalExhausted };
     },
 
     retry(target, messageId, spicy) {
       const key = chatKey(target.kind === "s", target.id);
       const message = get().threads[key]?.messages.find((m) => m.id === messageId);
       if (!message || message.status !== "failed") return;
-      enqueue(key, () => deliver(target, key, messageId, message.content, spicy));
+      enqueue(key, () => deliver(target, key, messageId, message.content, {}));
     },
 
     async loadOlder(kind, id) {
@@ -226,23 +295,18 @@ export const useThreads = create<ThreadsState>((set, get) => {
     },
 
     async clear(kind, id) {
+      const key = chatKey(kind === "s", id);
+      clearFollowupTimers(key);
       const user = useAuth.getState().user;
       if (!user) return;
       if (kind === "s") await resetScene(id);
       else await resetChat(user.uid, id);
-      const key = chatKey(kind === "s", id);
-      patch(key, () => ({
-        messages: [],
-        hasMore: false,
-        nextBefore: null,
-        nextBeforeId: null,
-        status: kind === "s" ? "idle" : "ready",
-        typing: false,
-      }));
+      patch(key, () => ({ ...EMPTY, status: "ready" }));
     },
   };
 });
 
 export function useThread(kind: ChatKind, id: string): Thread {
-  return useThreads((s) => s.threads[chatKey(kind === "s", id)]) ?? EMPTY;
+  const key = chatKey(kind === "s", id);
+  return useThreads((s) => s.threads[key] ?? EMPTY);
 }
