@@ -4,23 +4,21 @@ import { useCallback, useState } from "react";
 import type { PaywallReason } from "@/components/plans/paywall";
 import type { ChatTarget } from "@/lib/types";
 import { errorMessage } from "@/lib/utils";
-import { enableSpicy } from "@/services/plan";
-import { planSpicyEnabled, writeSpicyOff, writeSpicyOn } from "@/services/spicy";
+import { disableSpicy, enableSpicy, peekPaidMessage } from "@/services/plan";
+import { peekFreeQuota } from "@/services/quota";
+import { writeSpicyOff, writeSpicyOn } from "@/services/spicy";
 import { useChats } from "@/stores/chats";
 import { activePlanId, usePlan } from "@/stores/plan";
 import { toast } from "@/stores/ui";
 
 export interface SpicyChat {
-  /** Spicy Chat is running for this chat. */
   on: boolean;
-  /** On the free plan: Spicy Chat is not available until a paid plan. */
   locked: boolean;
-  /** The plan has Spicy Chat open for this character (never true on the free plan). */
   planUnlocked: boolean;
   busy: boolean;
-  /** Turns Spicy Chat on. It needs a paid plan. Returns true when it is on afterwards. */
   enable(source?: "chat" | "profile"): Promise<boolean>;
-  /** Writes the flag the server reads when the plan already covers this character. */
+  disable(): Promise<void>;
+  toggle(): Promise<void>;
   syncFlag(): Promise<void>;
 }
 
@@ -30,21 +28,13 @@ export function useSpicyChat(target: ChatTarget | null, showPaywall: (reason: Pa
     target ? s.items.some((c) => c.characterId === target.id && c.isScene === (target.kind === "s") && c.spicy) : false,
   );
   const [busy, setBusy] = useState(false);
-
-  const locked = activePlanId(sub) === "free";
-  const planUnlocked = target ? planSpicyEnabled(sub, target.id) : false;
-  // Spicy Chat is a paid feature, so a leftover flag means nothing on the free plan.
-  const on = !locked && (flag || planUnlocked);
+  const paid = activePlanId(sub) !== "free";
+  const on = flag;
 
   const syncFlag = useCallback(async () => {
     if (!target) return;
-    if (locked) {
-      if (flag) await writeSpicyOff(target).catch(() => {});
-      return;
-    }
-    if (flag || !planUnlocked) return;
-    await writeSpicyOn(target).catch(() => {});
-  }, [target, flag, planUnlocked, locked]);
+    // Flag is the source of truth. Nothing to sync from plan slots anymore.
+  }, [target]);
 
   const enable = useCallback(
     async (_source: "chat" | "profile" = "chat") => {
@@ -53,18 +43,26 @@ export function useSpicyChat(target: ChatTarget | null, showPaywall: (reason: Pa
       try {
         const turnOn = async () => {
           if (!flag) await writeSpicyOn(target);
-          toast.success("This chat is unlocked. They can talk sexy and adult with you now.", "Spicy Chat is on");
+          toast.success("Every message you send here counts as spicy while this stays on.", "Spicy Chat is on");
           return true;
         };
 
         if (activePlanId(usePlan.getState().sub) === "free") {
-          showPaywall({ kind: "spicy-locked" });
-          return false;
+          const quota = await peekFreeQuota(true);
+          if (!quota.allowed) {
+            showPaywall({ kind: "quota", quota });
+            return false;
+          }
+          return await turnOn();
         }
 
         const result = await enableSpicy(target.id);
         if (result === "enabled" || result === "already-on") return await turnOn();
-        showPaywall({ kind: result === "no-slots" ? "no-slots" : "spicy-locked" });
+        if (result === "no-spicy-left") {
+          showPaywall({ kind: "on-demand", spicy: true });
+          return false;
+        }
+        showPaywall({ kind: "spicy-locked" });
         return false;
       } catch (error) {
         toast.error(errorMessage(error, "Could not turn on Spicy Chat."));
@@ -76,5 +74,44 @@ export function useSpicyChat(target: ChatTarget | null, showPaywall: (reason: Pa
     [target, busy, flag, showPaywall],
   );
 
-  return { on, locked, planUnlocked, busy, enable, syncFlag };
+  const disable = useCallback(async () => {
+    if (!target || busy) return;
+    setBusy(true);
+    try {
+      await writeSpicyOff(target);
+      await disableSpicy(target.id);
+      toast.info("Back to regular chat. You can turn Spicy Chat on again anytime.", "Spicy Chat is off");
+    } catch (error) {
+      toast.error(errorMessage(error, "Could not turn off Spicy Chat."));
+    } finally {
+      setBusy(false);
+    }
+  }, [target, busy]);
+
+  const toggle = useCallback(async () => {
+    if (on) await disable();
+    else await enable("chat");
+  }, [on, disable, enable]);
+
+  return {
+    on,
+    locked: false,
+    planUnlocked: paid || on,
+    busy,
+    enable,
+    disable,
+    toggle,
+    syncFlag,
+  };
+}
+
+export function spicyBlockedReason(spicyOn: boolean): PaywallReason {
+  if (!paidPeek(spicyOn)) {
+    return spicyOn ? { kind: "on-demand", spicy: true } : { kind: "on-demand", spicy: false };
+  }
+  return { kind: "on-demand", spicy: spicyOn };
+}
+
+function paidPeek(spicy: boolean) {
+  return peekPaidMessage(spicy).allowed;
 }

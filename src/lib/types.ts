@@ -72,15 +72,21 @@ export interface ChatMessage {
   status?: "sending" | "failed";
 }
 
-export type PlanId = "free" | "startup" | "standard" | "unlimited";
+export type PlanId = "free" | "trial" | "startup" | "standard" | "unlimited";
 
 export interface Subscription {
   plan: PlanId;
   startedAt: number | null;
   expiresAt: number | null;
   spicyIds: string[];
+  usageDay: string;
+  totalCount: number;
+  spicyCount: number;
+  /** Legacy aliases mirrored from spicy usage. */
   adultDay: string;
   adultCount: number;
+  onDemandTotalRemaining: number;
+  onDemandSpicyRemaining: number;
 }
 
 export interface UserProfileDoc {

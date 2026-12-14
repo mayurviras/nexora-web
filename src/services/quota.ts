@@ -2,7 +2,7 @@ import { doc, getDoc, runTransaction, serverTimestamp } from "firebase/firestore
 import { db, firebaseAuth } from "@/lib/firebase";
 import { dayKey } from "@/lib/utils";
 import { activePlanId, usePlan } from "@/stores/plan";
-import { deviceId } from "./device";
+import { webUsageId } from "./device";
 import { countryCode, regionKey } from "./region";
 
 export type QuotaBlock = "none" | "today" | "spicy" | "period" | "unavailable";
@@ -32,7 +32,7 @@ const PAID: QuotaResult = {
 
 const FALLBACK: Record<string, number[]> = {
   india_total: [30, 20, 10],
-  india_spicy: [10, 10, 5],
+  india_spicy: [15, 10, 5],
   tier1_total: [50, 30, 30, 30, 20, 20],
   tier1_spicy: [25, 25, 15, 15],
   other_total: [40, 30, 20, 10],
@@ -99,11 +99,11 @@ function unavailable(spicy: boolean): QuotaResult {
 async function evaluate(spicy: boolean, consume: boolean): Promise<QuotaResult> {
   try {
     if (activePlanId(usePlan.getState().sub) !== "free") return PAID;
-    const [, country] = await Promise.all([loadSettings(), countryCode()]);
+    const [, country, device] = await Promise.all([loadSettings(), countryCode(), webUsageId()]);
+    if (!device) return unavailable(spicy);
     const region = regionKey(country);
     const totalSchedule = limits[`${region}_total`] ?? [];
     const spicySchedule = limits[`${region}_spicy`] ?? [];
-    const device = deviceId();
     const today = dayKey();
     const uid = firebaseAuth().currentUser?.uid ?? "";
     const ref = doc(db(), "device_message_usage", device);

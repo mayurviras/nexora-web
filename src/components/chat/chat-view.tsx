@@ -69,6 +69,7 @@ export function ChatView({ kind, id, framed, onInfo, hideInfo }: Props) {
   const { target, loading } = useTarget(kind, id);
   const thread = useThread(kind, id);
   const load = useThreads((s) => s.load);
+  const loadOlder = useThreads((s) => s.loadOlder);
   const send = useThreads((s) => s.send);
   const retry = useThreads((s) => s.retry);
   const paid = useIsPaid();
@@ -202,15 +203,17 @@ export function ChatView({ kind, id, framed, onInfo, hideInfo }: Props) {
     async (text: string) => {
       if (!target) return false;
       stick.current = true;
-      const spicyMode = spicyOn || isAdultText(text);
-      // The server reads the chat's spicy flag, so it is kept in line with the plan just before sending.
+      // While Spicy Chat is on, every user message counts as spicy.
+      const spicyMode = spicyOn;
       const result = await send(target, text, spicyMode, syncSpicyFlag);
       if (result.ok) {
         noteAdultMessage(text);
         return true;
       }
       if (result.reason === "quota") showPaywall({ kind: "quota", quota: result.quota });
-      else if (result.reason === "adult-limit") showPaywall({ kind: "adult-limit" });
+      else if (result.reason === "adult-limit") {
+        showPaywall({ kind: "on-demand", spicy: Boolean(result.spend?.spicy || spicyOn) });
+      }
       return false;
     },
     [target, send, showPaywall, spicyOn, syncSpicyFlag, noteAdultMessage],
@@ -271,8 +274,8 @@ export function ChatView({ kind, id, framed, onInfo, hideInfo }: Props) {
         {!paid && !framed ? <PlanBadgeLink /> : null}
         {target ? (
           <IconButton
-            label={spicyOn ? "Spicy Chat is on" : "Turn on Spicy Chat"}
-            onClick={() => (spicyOn ? toast.info("Spicy Chat is on for this chat.") : spicy.enable("chat"))}
+            label={spicyOn ? "Turn off Spicy Chat" : "Turn on Spicy Chat"}
+            onClick={() => spicy.toggle()}
             className={spicyOn ? "text-accent" : undefined}
           >
             <Flame className={cn("size-5", spicyOn && "fill-accent/30")} />
@@ -296,6 +299,15 @@ export function ChatView({ kind, id, framed, onInfo, hideInfo }: Props) {
             const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
             stick.current = gap < 140;
             setShowJump(gap > 420);
+            if (!initial.current && el.scrollTop < 80 && thread.hasMore && !thread.loadingOlder && kind !== "s") {
+              const prevHeight = el.scrollHeight;
+              const prevTop = el.scrollTop;
+              void loadOlder(kind, id).then(() => {
+                requestAnimationFrame(() => {
+                  el.scrollTop = prevTop + (el.scrollHeight - prevHeight);
+                });
+              });
+            }
           }}
           className="scroll-area h-full px-3.5 pt-4 pb-3"
           aria-live="polite"
@@ -408,7 +420,7 @@ export function ChatView({ kind, id, framed, onInfo, hideInfo }: Props) {
           onClose={() => setMenuOpen(false)}
           target={target}
           actions={actions}
-          spicy={{ on: spicyOn, onToggle: () => (spicyOn ? toast.info("Spicy Chat is on for this chat.") : spicy.enable("chat")) }}
+          spicy={{ on: spicyOn, onToggle: () => spicy.toggle() }}
         />
       ) : null}
       {target ? (

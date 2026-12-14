@@ -2,6 +2,7 @@ import { Timestamp, doc, onSnapshot, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { imageHostReady, loadImageHost } from "@/lib/images";
 import { recoverPendingPurchase } from "@/services/billing";
+import { ensurePaidProductsLoaded } from "@/services/paid-products";
 import type { BlockedCharacter, ChatListItem, UserProfileDoc } from "@/lib/types";
 import { useAuth } from "./auth";
 import { useBlocked } from "./blocked";
@@ -69,6 +70,7 @@ let recovered = false;
 export function startUserSync(uid: string) {
   stopUserSync();
   const userRef = doc(db(), "users", uid);
+  void ensurePaidProductsLoaded();
 
   // Image host first, so thumbnails in the chat list never flash a broken path.
   loadImageHost(async () => {

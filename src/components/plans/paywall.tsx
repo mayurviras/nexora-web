@@ -8,12 +8,14 @@ import { Sheet } from "@/components/ui/sheet";
 import { PAID_PLANS, durationLabel } from "@/lib/plans";
 import type { PlanId } from "@/lib/types";
 import type { QuotaResult } from "@/services/quota";
-import { activePlan, usePlan } from "@/stores/plan";
+import { activePlan, useIsPaid, usePlan } from "@/stores/plan";
+import { OnDemandSheet } from "./on-demand-sheet";
 import { usePurchase } from "./purchase";
 
 export type PaywallReason =
   | { kind: "quota"; quota: QuotaResult }
   | { kind: "adult-limit" }
+  | { kind: "on-demand"; spicy?: boolean }
   | { kind: "spicy-locked" }
   | { kind: "no-slots" }
   | { kind: "create" }
@@ -32,7 +34,11 @@ function copyFor(reason: PaywallReason): Copy {
       const q = reason.quota;
       const icon = <MessageCircle className="size-7" />;
       if (q.block === "spicy")
-        return { icon, title: "Free spicy messages are over", text: "Your free spicy messages for today are used. A plan opens spicy chats right away." };
+        return {
+          icon: <Flame className="size-7" />,
+          title: "Free spicy messages are over",
+          text: "Your free spicy messages for today are used. Pick a paid plan for more Spicy Chat.",
+        };
       if (q.block === "period")
         return { icon, title: "Free messages are over", text: "You have used the free messages for this period. A plan lets you keep chatting right now." };
       if (q.block === "unavailable")
@@ -45,36 +51,55 @@ function copyFor(reason: PaywallReason): Copy {
           : "Free messages renew tomorrow. A plan lets you keep chatting now.",
       };
     }
-    case "adult-limit": {
+    case "adult-limit":
+    case "on-demand": {
+      const spicy = reason.kind === "on-demand" ? Boolean(reason.spicy) : true;
       const plan = activePlan(usePlan.getState().sub);
       return {
         icon: <Flame className="size-7" />,
-        title: "Adult message limit reached",
-        text:
-          plan.dailyAdultLimit === null
-            ? "Adult messages are unlimited on your plan."
-            : `Today's ${plan.dailyAdultLimit} adult messages on the ${plan.name} plan are used. Upgrade for a higher daily limit, or wait until tomorrow. Normal messages stay unlimited.`,
+        title: spicy ? "Spicy messages are used up" : "Daily messages are used up",
+        text: spicy
+          ? `Your spicy allowance on ${plan.name} is finished. Add extra messages to keep Spicy Chat going.`
+          : `Today's messages on ${plan.name} are finished. Add extra messages to keep chatting until your plan ends.`,
       };
     }
     case "spicy-locked":
-      return { icon: <Flame className="size-7" />, title: "Spicy Chat needs a paid plan", text: "Spicy Chat is not part of the free plan. Pick any paid plan to turn it on for the characters you like." };
+      return {
+        icon: <Flame className="size-7" />,
+        title: "Get more Spicy Chat",
+        text: "Your free spicy messages are finished. Any paid plan gives you a daily spicy allowance.",
+      };
     case "no-slots":
-      return { icon: <Flame className="size-7" />, title: "All spicy slots are used", text: "Your plan covers a set number of spicy characters. Move to a bigger plan to open more." };
+      return {
+        icon: <Flame className="size-7" />,
+        title: "Spicy messages are used up",
+        text: "Add extra messages or wait for tomorrow's allowance.",
+      };
     case "create":
       return { icon: <Sparkles className="size-7" />, title: "Create your own character", text: "Design a character with your own looks, mood and story. Available on every paid plan." };
     case "media":
       return { icon: <ImageIcon className="size-7" />, title: "See photos and GIFs clear", text: "Free accounts see them blurred. Any paid plan shows them in full." };
     default:
-      return { icon: <Crown className="size-7" />, title: "Go Premium", text: "Unlimited chats, clear photos, your own characters and spicy mode." };
+      return { icon: <Crown className="size-7" />, title: "Go Premium", text: "Daily allowances, clear photos, your own characters and Spicy Chat." };
   }
 }
 
 /** Short, friendly upsell. Choosing a plan hands over to the purchase sheet. */
 export function usePaywall(options: { onDone?: () => void } = {}) {
   const [reason, setReason] = useState<PaywallReason | null>(null);
+  const [onDemandOpen, setOnDemandOpen] = useState(false);
+  const [onDemandSpicy, setOnDemandSpicy] = useState(false);
   const purchase = usePurchase(options);
+  const paid = useIsPaid();
   const close = useCallback(() => setReason(null), []);
-  const show = useCallback((next: PaywallReason) => setReason(next), []);
+  const show = useCallback((next: PaywallReason) => {
+    if ((next.kind === "adult-limit" || next.kind === "on-demand") && paid) {
+      setOnDemandSpicy(next.kind === "on-demand" ? Boolean(next.spicy) : true);
+      setOnDemandOpen(true);
+      return;
+    }
+    setReason(next);
+  }, [paid]);
   const copy = reason ? copyFor(reason) : null;
 
   const choose = (plan: PlanId) => {
@@ -107,7 +132,9 @@ export function usePaywall(options: { onDone?: () => void } = {}) {
                     </span>
                     <span className="mt-0.5 block text-xs text-ink-2">
                       {durationLabel(plan.durationDays)} ·{" "}
-                      {plan.dailyAdultLimit === null ? "unlimited spicy" : `${plan.dailyAdultLimit} spicy a day`}
+                      {plan.isUnlimited
+                        ? "unlimited messages"
+                        : `${plan.dailyTotalMessageLimit} / day · up to ${plan.dailySpicyMessageLimit} spicy`}
                     </span>
                   </span>
                   <span className="text-lg font-extrabold">₹{plan.priceInr}</span>
@@ -121,6 +148,7 @@ export function usePaywall(options: { onDone?: () => void } = {}) {
           </div>
         ) : null}
       </Sheet>
+      <OnDemandSheet open={onDemandOpen} spicy={onDemandSpicy} onClose={() => setOnDemandOpen(false)} />
       {purchase.element}
     </>
   );

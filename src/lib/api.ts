@@ -206,15 +206,33 @@ function toReply(raw: Record<string, unknown>): ChatReply {
   };
 }
 
-export async function getHistory(userId: string, characterId: string): Promise<ChatMessage[]> {
+export async function getHistory(
+  userId: string,
+  characterId: string,
+  before?: number,
+  beforeId?: number,
+): Promise<{ messages: ChatMessage[]; hasMore: boolean; nextBefore: number | null; nextBeforeId: number | null }> {
   try {
-    const res = await request<{ messages?: Record<string, unknown>[] }>(
-      `/user/${encodeURIComponent(userId)}/character/${encodeURIComponent(characterId)}/history`,
-    );
-    return (res.messages ?? []).map(normalizeMessage).filter((m) => m.content || m.imageUrl || m.gifUrl);
+    const params = new URLSearchParams({ limit: "80" });
+    if (typeof before === "number") params.set("before", String(before));
+    if (typeof beforeId === "number") params.set("before_id", String(beforeId));
+    const res = await request<{
+      messages?: Record<string, unknown>[];
+      has_more?: boolean;
+      next_before?: number | null;
+      next_before_id?: number | null;
+    }>(`/user/${encodeURIComponent(userId)}/character/${encodeURIComponent(characterId)}/history?${params}`);
+    return {
+      messages: (res.messages ?? []).map(normalizeMessage).filter((m) => m.content || m.imageUrl || m.gifUrl),
+      hasMore: Boolean(res.has_more),
+      nextBefore: typeof res.next_before === "number" ? res.next_before : null,
+      nextBeforeId: typeof res.next_before_id === "number" ? res.next_before_id : null,
+    };
   } catch (error) {
     // A character nobody has talked to yet has no history to show.
-    if (error instanceof ApiError && (error.status === 404 || error.status === 400)) return [];
+    if (error instanceof ApiError && (error.status === 404 || error.status === 400)) {
+      return { messages: [], hasMore: false, nextBefore: null, nextBeforeId: null };
+    }
     throw error;
   }
 }
@@ -296,10 +314,20 @@ export interface RazorpayOrder {
   currency: string;
 }
 
-export async function createRazorpayOrder(plan: string): Promise<RazorpayOrder> {
+export async function createRazorpayOrder(body: {
+  plan: string;
+  kind?: "plan" | "on_demand";
+  productId?: string;
+  quantity?: number;
+}): Promise<RazorpayOrder> {
   const res = await request<{ data: RazorpayOrder }>("/payments/razorpay/order", {
     method: "POST",
-    body: { plan },
+    body: {
+      plan: body.plan,
+      kind: body.kind ?? "plan",
+      productId: body.productId ?? body.plan,
+      quantity: body.quantity,
+    },
   });
   return res.data;
 }
@@ -309,6 +337,8 @@ export async function verifyRazorpayPayment(body: {
   orderId: string;
   paymentId: string;
   signature: string;
+  kind?: "plan" | "on_demand";
+  quantity?: number;
 }): Promise<void> {
   await request("/payments/razorpay/verify", { method: "POST", body });
 }

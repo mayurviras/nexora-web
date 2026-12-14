@@ -17,7 +17,7 @@ export function PlanCards({
   compact?: boolean;
 }) {
   return (
-    <div className={cn("grid gap-3.5", compact ? "grid-cols-1" : "md:grid-cols-3 md:gap-5")}>
+    <div className={cn("grid gap-3.5", compact ? "grid-cols-1" : "md:grid-cols-2 xl:grid-cols-4 md:gap-5")}>
       {PAID_PLANS.map((plan) => (
         <PlanCard key={plan.id} plan={plan} current={current === plan.id} compact={compact} onSelect={() => onSelect(plan.id)} />
       ))}
@@ -26,7 +26,7 @@ export function PlanCards({
 }
 
 function PlanCard({ plan, current, compact, onSelect }: { plan: PlanInfo; current: boolean; compact?: boolean; onSelect: () => void }) {
-  const perDay = (plan.priceInr / plan.durationDays).toFixed(1).replace(/\.0$/, "");
+  const perDay = (plan.priceInr / Math.max(1, plan.durationDays)).toFixed(1).replace(/\.0$/, "");
   const perks = planPerks(plan);
   return (
     <div
@@ -37,7 +37,7 @@ function PlanCard({ plan, current, compact, onSelect }: { plan: PlanInfo; curren
     >
       {plan.featured ? (
         <Badge className="absolute -top-3 left-5 bg-accent text-white">
-          <Crown className="size-3" /> Best value
+          <Crown className="size-3" /> Popular
         </Badge>
       ) : null}
       <div className="flex items-start justify-between gap-3">

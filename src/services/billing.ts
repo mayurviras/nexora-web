@@ -2,9 +2,10 @@ import { Timestamp, doc, getDoc, serverTimestamp, writeBatch } from "firebase/fi
 import { createRazorpayOrder, verifyRazorpayPayment } from "@/lib/api";
 import { db, firebaseAuth } from "@/lib/firebase";
 import { dayKey } from "@/lib/utils";
-import { planInfo } from "@/lib/plans";
+import { getSpicyCustom, planInfo, type OnDemandProduct } from "@/lib/plans";
 import type { PlanId } from "@/lib/types";
-import { activePlanId, adultUsedToday, usePlan } from "@/stores/plan";
+import { grantOnDemandPack, grantSpicyOnly } from "@/services/plan";
+import { activePlanId, adultUsedToday, usageToday, usePlan } from "@/stores/plan";
 
 declare global {
   interface Window {
@@ -86,6 +87,8 @@ async function grant(pending: Pending): Promise<{ extended: boolean; expiresAt: 
 
   const q = quote(pending.plan);
   const priceLabel = `₹${q.info.priceInr}`;
+  const used = usageToday(sub);
+  const keepOnDemand = q.extended;
   const batch = writeBatch(db());
   batch.set(
     doc(db(), "users", user.uid),
@@ -105,8 +108,13 @@ async function grant(pending: Pending): Promise<{ extended: boolean; expiresAt: 
         currency: "INR",
         durationDays: q.info.durationDays,
         spicyCharacterIds: q.spicy,
-        adultDay: sub.adultDay || dayKey(),
+        usageDay: sub.usageDay || dayKey(),
+        totalCount: used.total,
+        spicyCount: used.spicy,
+        adultDay: sub.usageDay || dayKey(),
         adultCount: adultUsedToday(sub),
+        onDemandTotalRemaining: keepOnDemand ? sub.onDemandTotalRemaining : 0,
+        onDemandSpicyRemaining: keepOnDemand ? sub.onDemandSpicyRemaining : 0,
         updatedAt: serverTimestamp(),
       },
     },
@@ -167,6 +175,40 @@ export async function recoverPendingPurchase(): Promise<boolean> {
   }
 }
 
+async function openRazorpay(options: {
+  order: { key: string; orderId: string; amount: number; currency: string };
+  description: string;
+  prefill: { name?: string; email?: string };
+  hooks?: { onCheckoutOpen?: () => void; onCheckoutClose?: () => void };
+}) {
+  return new Promise<{ paymentId: string; orderId: string; signature: string } | "canceled">((resolve, reject) => {
+    const instance = new window.Razorpay!({
+      key: options.order.key,
+      amount: options.order.amount,
+      currency: options.order.currency,
+      order_id: options.order.orderId,
+      name: "Nexora AI",
+      description: options.description,
+      prefill: { name: options.prefill.name ?? "", email: options.prefill.email ?? "" },
+      theme: { color: "#FF3D7F", backdrop_color: "#05060a" },
+      retry: { enabled: true },
+      modal: { ondismiss: () => resolve("canceled"), confirm_close: true },
+      handler: (response: Record<string, string>) =>
+        resolve({
+          paymentId: response.razorpay_payment_id,
+          orderId: response.razorpay_order_id,
+          signature: response.razorpay_signature,
+        }),
+    });
+    instance.on("payment.failed", (event) => {
+      const description = (event as { error?: { description?: string } })?.error?.description;
+      reject(new Error(description || "The payment did not go through."));
+    });
+    options.hooks?.onCheckoutOpen?.();
+    instance.open();
+  }).finally(() => options.hooks?.onCheckoutClose?.());
+}
+
 export async function purchasePlan(
   plan: PlanId,
   prefill: { name?: string; email?: string },
@@ -174,43 +216,24 @@ export async function purchasePlan(
 ): Promise<PurchaseOutcome> {
   try {
     await loadCheckout();
-    const order = await createRazorpayOrder(plan);
+    const order = await createRazorpayOrder({ plan, kind: "plan" });
     const info = planInfo(plan);
-
-    const payment = await new Promise<{ paymentId: string; orderId: string; signature: string } | "canceled">(
-      (resolve, reject) => {
-        const instance = new window.Razorpay!({
-          key: order.key,
-          amount: order.amount,
-          currency: order.currency,
-          order_id: order.orderId,
-          name: "Nexora AI",
-          description: `${info.name} plan, ${info.durationDays} days`,
-          prefill: { name: prefill.name ?? "", email: prefill.email ?? "" },
-          theme: { color: "#FF3D7F", backdrop_color: "#05060a" },
-          retry: { enabled: true },
-          modal: { ondismiss: () => resolve("canceled"), confirm_close: true },
-          handler: (response: Record<string, string>) =>
-            resolve({
-              paymentId: response.razorpay_payment_id,
-              orderId: response.razorpay_order_id,
-              signature: response.razorpay_signature,
-            }),
-        });
-        instance.on("payment.failed", (event) => {
-          const description = (event as { error?: { description?: string } })?.error?.description;
-          reject(new Error(description || "The payment did not go through."));
-        });
-        hooks.onCheckoutOpen?.();
-        instance.open();
-      },
-    ).finally(() => hooks.onCheckoutClose?.());
-
+    const payment = await openRazorpay({
+      order,
+      description: `${info.name} plan, ${info.durationDays} days`,
+      prefill,
+      hooks,
+    });
     if (payment === "canceled") return { status: "canceled" };
 
     const pending: Pending = { plan, orderId: payment.orderId, paymentId: payment.paymentId, amount: info.priceInr };
-    await verifyRazorpayPayment({ plan, orderId: payment.orderId, paymentId: payment.paymentId, signature: payment.signature });
-    // Only a verified payment is kept for recovery.
+    await verifyRazorpayPayment({
+      plan,
+      orderId: payment.orderId,
+      paymentId: payment.paymentId,
+      signature: payment.signature,
+      kind: "plan",
+    });
     writePending(pending);
     const result = await grant(pending);
     writePending(null);
@@ -225,5 +248,136 @@ export async function purchasePlan(
       };
     }
     return { status: "failed", message };
+  }
+}
+
+export async function purchaseOnDemand(
+  product: OnDemandProduct,
+  prefill: { name?: string; email?: string },
+): Promise<PurchaseOutcome> {
+  if (activePlanId(usePlan.getState().sub) === "free") {
+    return { status: "failed", message: "Extra messages need an active paid plan." };
+  }
+  if (product.type !== "message_pack") {
+    return { status: "failed", message: "This pack cannot be bought here." };
+  }
+  try {
+    await loadCheckout();
+    const order = await createRazorpayOrder({
+      plan: product.id,
+      kind: "on_demand",
+      productId: product.id,
+      quantity: 1,
+    });
+    const payment = await openRazorpay({
+      order,
+      description: `${product.totalMessages} extra messages`,
+      prefill,
+    });
+    if (payment === "canceled") return { status: "canceled" };
+    await verifyRazorpayPayment({
+      plan: product.id,
+      orderId: payment.orderId,
+      paymentId: payment.paymentId,
+      signature: payment.signature,
+      kind: "on_demand",
+      quantity: 1,
+    });
+    const txRef = doc(db(), "payment_transaction", payment.paymentId);
+    if (!(await getDoc(txRef)).exists()) {
+      await grantOnDemandPack(product.totalMessages ?? 0, product.spicyMessages ?? 0);
+      const user = firebaseAuth().currentUser;
+      const batch = writeBatch(db());
+      batch.set(txRef, {
+        userId: user?.uid,
+        email: user?.email,
+        productId: product.id,
+        plan: product.id,
+        kind: "on_demand",
+        productType: product.type,
+        totalMessages: product.totalMessages,
+        spicyMessages: product.spicyMessages,
+        orderId: payment.orderId,
+        paymentId: payment.paymentId,
+        platform: "web",
+        store: "razorpay",
+        type: "on_demand",
+        status: "completed",
+        amount: product.priceInr,
+        currency: "INR",
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+    }
+    return { status: "success", extended: false, expiresAt: usePlan.getState().sub.expiresAt ?? Date.now() };
+  } catch (error) {
+    return { status: "failed", message: error instanceof Error ? error.message : "Payment failed." };
+  }
+}
+
+export async function purchaseSpicyCustom(
+  quantity: number,
+  prefill: { name?: string; email?: string },
+): Promise<PurchaseOutcome> {
+  const product = getSpicyCustom();
+  if (!product) return { status: "failed", message: "Custom spicy pack is not available." };
+  if (activePlanId(usePlan.getState().sub) === "free") {
+    return { status: "failed", message: "Extra messages need an active paid plan." };
+  }
+  const minBuy = product.minBuy ?? 8;
+  if (quantity < minBuy) return { status: "failed", message: `Buy at least ${minBuy} spicy messages.` };
+  try {
+    await loadCheckout();
+    const order = await createRazorpayOrder({
+      plan: product.id,
+      kind: "on_demand",
+      productId: product.id,
+      quantity,
+    });
+    const payment = await openRazorpay({
+      order,
+      description: `${quantity} spicy messages`,
+      prefill,
+    });
+    if (payment === "canceled") return { status: "canceled" };
+    await verifyRazorpayPayment({
+      plan: product.id,
+      orderId: payment.orderId,
+      paymentId: payment.paymentId,
+      signature: payment.signature,
+      kind: "on_demand",
+      quantity,
+    });
+    const txRef = doc(db(), "payment_transaction", payment.paymentId);
+    if (!(await getDoc(txRef)).exists()) {
+      await grantSpicyOnly(quantity);
+      const user = firebaseAuth().currentUser;
+      const amount = Math.ceil((product.spicyUnitPrice ?? 0.75) * quantity);
+      const batch = writeBatch(db());
+      batch.set(txRef, {
+        userId: user?.uid,
+        email: user?.email,
+        productId: product.id,
+        plan: product.id,
+        kind: "on_demand",
+        productType: product.type,
+        quantity,
+        totalMessages: quantity,
+        spicyMessages: quantity,
+        orderId: payment.orderId,
+        paymentId: payment.paymentId,
+        platform: "web",
+        store: "razorpay",
+        type: "on_demand",
+        status: "completed",
+        amount,
+        currency: "INR",
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+    }
+    return { status: "success", extended: false, expiresAt: usePlan.getState().sub.expiresAt ?? Date.now() };
+  } catch (error) {
+    return { status: "failed", message: error instanceof Error ? error.message : "Payment failed." };
   }
 }

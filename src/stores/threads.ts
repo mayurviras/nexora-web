@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { getHistory, nextMessageId, resetChat, resetScene, sendChat, sendScene, startScene } from "@/lib/api";
 import type { ChatKind, ChatMessage, ChatTarget } from "@/lib/types";
 import { errorMessage } from "@/lib/utils";
-import { canSendAdult, consumeAdultMessage } from "@/services/plan";
+import { consumePaidMessage, type MessageSpendResult } from "@/services/plan";
 import { consumeFreeQuota, type QuotaResult } from "@/services/quota";
 import { useAuth } from "./auth";
 import { chatKey } from "./chats";
@@ -14,19 +14,33 @@ export interface Thread {
   status: "idle" | "loading" | "ready" | "error";
   error: string;
   typing: boolean;
+  hasMore: boolean;
+  nextBefore: number | null;
+  nextBeforeId: number | null;
+  loadingOlder: boolean;
 }
 
 export type SendResult =
   | { ok: true }
   | { ok: false; reason: "quota"; quota: QuotaResult }
-  | { ok: false; reason: "adult-limit" }
+  | { ok: false; reason: "adult-limit"; spend?: MessageSpendResult }
   | { ok: false; reason: "empty" };
 
-const EMPTY: Thread = { messages: [], status: "idle", error: "", typing: false };
+const EMPTY: Thread = {
+  messages: [],
+  status: "idle",
+  error: "",
+  typing: false,
+  hasMore: false,
+  nextBefore: null,
+  nextBeforeId: null,
+  loadingOlder: false,
+};
 
 interface ThreadsState {
   threads: Record<string, Thread>;
   load(kind: ChatKind, id: string, force?: boolean): Promise<void>;
+  loadOlder(kind: ChatKind, id: string): Promise<void>;
   /** `prepare` runs just before the message goes out, after it is already on screen. */
   send(target: ChatTarget, text: string, spicy: boolean, prepare?: () => Promise<void>): Promise<SendResult>;
   retry(target: ChatTarget, messageId: string, spicy: boolean): void;
@@ -77,7 +91,6 @@ export const useThreads = create<ThreadsState>((set, get) => {
         }
         return { messages, typing: false };
       });
-      if (spicy) consumeAdultMessage();
     } catch (error) {
       mapMessage(key, messageId, (m) => ({ ...m, status: "failed" }));
       patch(key, () => ({ typing: false }));
@@ -114,14 +127,23 @@ export const useThreads = create<ThreadsState>((set, get) => {
         if (!user) return Promise.resolve();
         const job = (async () => {
           try {
-            const messages = kind === "s" ? await startScene(id) : await getHistory(user.uid, id);
+            const page = kind === "s"
+              ? { messages: await startScene(id), hasMore: false, nextBefore: null, nextBeforeId: null }
+              : await getHistory(user.uid, id);
             const live = get().threads[key];
             // Do not replace a thread that is mid-send; the server copy would be one message behind.
             if (live && (live.typing || live.messages.some((m) => m.status))) {
               patch(key, () => ({ status: "ready" }));
               return;
             }
-            patch(key, () => ({ messages, status: "ready", error: "" }));
+            patch(key, () => ({
+              messages: page.messages,
+              hasMore: page.hasMore,
+              nextBefore: page.nextBefore,
+              nextBeforeId: page.nextBeforeId,
+              status: "ready",
+              error: "",
+            }));
           } catch (error) {
             patch(key, (t) => ({
               status: t.messages.length ? "ready" : "error",
@@ -159,9 +181,12 @@ export const useThreads = create<ThreadsState>((set, get) => {
           takeBack();
           return { ok: false, reason: "quota", quota };
         }
-      } else if (spicy && !canSendAdult()) {
-        takeBack();
-        return { ok: false, reason: "adult-limit" };
+      } else {
+        const spend = await consumePaidMessage(spicy);
+        if (!spend.allowed) {
+          takeBack();
+          return { ok: false, reason: "adult-limit", spend };
+        }
       }
 
       enqueue(key, async () => {
@@ -178,13 +203,42 @@ export const useThreads = create<ThreadsState>((set, get) => {
       enqueue(key, () => deliver(target, key, messageId, message.content, spicy));
     },
 
+    async loadOlder(kind, id) {
+      if (kind === "s") return;
+      const key = chatKey(false, id);
+      const thread = get().threads[key];
+      if (!thread?.hasMore || thread.loadingOlder || thread.nextBefore == null || thread.nextBeforeId == null) return;
+      const user = useAuth.getState().user;
+      if (!user) return;
+      patch(key, () => ({ loadingOlder: true }));
+      try {
+        const page = await getHistory(user.uid, id, thread.nextBefore ?? undefined, thread.nextBeforeId ?? undefined);
+        patch(key, (t) => ({
+          messages: [...page.messages, ...t.messages],
+          hasMore: page.hasMore,
+          nextBefore: page.nextBefore,
+          nextBeforeId: page.nextBeforeId,
+          loadingOlder: false,
+        }));
+      } catch {
+        patch(key, () => ({ loadingOlder: false }));
+      }
+    },
+
     async clear(kind, id) {
       const user = useAuth.getState().user;
       if (!user) return;
       if (kind === "s") await resetScene(id);
       else await resetChat(user.uid, id);
       const key = chatKey(kind === "s", id);
-      patch(key, () => ({ messages: [], status: kind === "s" ? "idle" : "ready", typing: false }));
+      patch(key, () => ({
+        messages: [],
+        hasMore: false,
+        nextBefore: null,
+        nextBeforeId: null,
+        status: kind === "s" ? "idle" : "ready",
+        typing: false,
+      }));
     },
   };
 });

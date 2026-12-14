@@ -1,14 +1,11 @@
 import { Timestamp } from "firebase/firestore";
 import type { ChatTarget, Subscription } from "@/lib/types";
-import { activePlan, activePlanId } from "@/stores/plan";
+import { activePlanId } from "@/stores/plan";
 import { patchChatEntry } from "./chatlist";
 
-/** True when the plan itself has Spicy Chat open for this character (the free plan never does). */
-export function planSpicyEnabled(sub: Subscription, characterId: string): boolean {
-  if (activePlanId(sub) === "free") return false;
-  const limit = activePlan(sub).spicyCharacterLimit;
-  if (limit === null) return true;
-  return sub.spicyIds.includes(characterId);
+/** Legacy helper. Spicy is now a per-chat flag, not a plan slot list. */
+export function planSpicyEnabled(sub: Subscription, _characterId: string): boolean {
+  return activePlanId(sub) !== "free";
 }
 
 /**
@@ -28,7 +25,6 @@ export async function writeSpicyOn(target: ChatTarget) {
   );
 }
 
-/** Free accounts cannot run Spicy Chat, so a leftover flag is switched off. */
 export async function writeSpicyOff(target: ChatTarget) {
   await patchChatEntry(target.kind, target.id, { privet_adult_mode: false, privet_adult_remaining: 0 }, {
     name: target.name,
