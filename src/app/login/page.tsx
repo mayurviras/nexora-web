@@ -62,7 +62,7 @@ function LoginInner() {
             <LogoMark priority className="size-[88px] shadow-[0_18px_50px_-18px_rgba(255,61,127,0.55)] ring-1 ring-white/15 md:size-[76px]" />
           </Link>
           <h1 className="text-center text-[32px] leading-tight font-extrabold tracking-tight md:text-left">Welcome to Nexora</h1>
-          <p className="mt-2 text-center text-ink-2 md:text-left">Sign in to chat with your characters.</p>
+          <p className="mt-2 text-center text-ink-2 md:text-left">Sign in to chat with profiles who match your vibe.</p>
 
           <div className="mt-8 space-y-3">
             <button

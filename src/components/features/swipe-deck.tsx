@@ -181,7 +181,7 @@ export function SwipeDeck({ profiles }: { profiles: Profile[] }) {
         </Link>
       </div>
       <p className="mt-4 text-center text-xs text-ink-3">
-        {Math.min(index + 1, profiles.length)} of {profiles.length} · swipe right to chat
+        Swipe right to chat
       </p>
     </div>
   );

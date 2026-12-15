@@ -2,7 +2,7 @@
   "name": "nexora-web",
   "version": "2.0.0",
   "private": true,
-  "description": "Nexora AI - web app for realistic AI chat companions",
+  "description": "Nexora - web app for interesting profiles and realistic scenes",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

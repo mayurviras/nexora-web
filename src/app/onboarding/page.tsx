@@ -94,7 +94,7 @@ function ProfileStep({ defaultName, onDone, onLock }: { defaultName: string; onD
       className="mt-8"
     >
       <h1 className="text-[28px] leading-tight font-extrabold tracking-tight">Tell us about you</h1>
-      <p className="mt-2 text-ink-2">Two quick things before you meet your characters.</p>
+      <p className="mt-2 text-ink-2">Two quick things before you meet profiles who match your vibe.</p>
       <div className="mt-8 space-y-5">
         <Field label="Your name">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="What should they call you?" autoComplete="given-name" maxLength={40} />
@@ -134,7 +134,7 @@ function LanguageStep({ onDone }: { onDone: () => void }) {
   return (
     <div className="mt-8">
       <h1 className="text-[28px] leading-tight font-extrabold tracking-tight">Pick your language</h1>
-      <p className="mt-2 text-ink-2">We show characters who fit first. You can change this any time.</p>
+      <p className="mt-2 text-ink-2">We show profiles who fit first. You can change this any time.</p>
       <div className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
         {LANGUAGES.map((language) => {
           const active = picked === language.code;

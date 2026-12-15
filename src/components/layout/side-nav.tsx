@@ -40,7 +40,6 @@ export function SideNav({ wide }: { wide: boolean }) {
         {items.map((item) => {
           const active = isActive(pathname, item.href);
           const Icon = item.icon;
-          const highlight = item.highlight === true;
           return (
             <Link
               key={item.href}
@@ -49,43 +48,25 @@ export function SideNav({ wide }: { wide: boolean }) {
               className={cn(
                 "group relative flex items-center rounded-2xl transition-colors",
                 wide ? "h-12 gap-3.5 px-3.5" : "h-[62px] w-[68px] flex-col justify-center gap-1",
-                highlight && !active
-                  ? wide
-                    ? "border border-accent/35 bg-accent/12 text-ink hover:border-accent/55 hover:bg-accent/18"
-                    : "border border-accent/35 bg-accent/12 text-ink"
-                  : active
-                    ? "text-ink"
-                    : "text-ink-2 hover:bg-white/5 hover:text-ink",
+                active ? "text-ink" : "text-ink-2 hover:bg-white/5 hover:text-ink",
               )}
             >
-              {active && !highlight ? (
+              {active ? (
                 <motion.span
                   layoutId={wide ? "side-active-wide" : "side-active-rail"}
                   className="absolute inset-0 rounded-2xl bg-white/[0.07]"
                   transition={{ type: "spring", stiffness: 500, damping: 40 }}
                 />
               ) : null}
-              {active && highlight ? (
-                <motion.span
-                  layoutId={wide ? "side-active-wide" : "side-active-rail"}
-                  className="absolute inset-0 rounded-2xl bg-accent/20"
-                  transition={{ type: "spring", stiffness: 500, damping: 40 }}
-                />
-              ) : null}
               <span className="relative">
-                <Icon
-                  className={cn("size-[22px]", (active || highlight) && "text-accent")}
-                  strokeWidth={active || highlight ? 2.4 : 2}
-                />
+                <Icon className={cn("size-[22px]", active && "text-accent")} strokeWidth={active ? 2.4 : 2} />
                 {item.badge === "unread" && unread > 0 ? (
                   <span className="absolute -top-1.5 -right-2 flex min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold leading-4 text-white">
                     {unread > 9 ? "9+" : unread}
                   </span>
                 ) : null}
               </span>
-              <span className={cn("relative font-semibold", wide ? "text-[15px]" : "text-[11px]")}>
-                {wide && highlight ? "Create character" : item.label}
-              </span>
+              <span className={cn("relative font-semibold", wide ? "text-[15px]" : "text-[11px]")}>{item.label}</span>
             </Link>
           );
         })}

@@ -78,7 +78,7 @@ export default function DiscoverPage() {
   return (
     <Page
       title={`Hi, ${userFirstName()}`}
-      subtitle="Pick someone to talk to"
+      subtitle="Interesting profiles who match your vibe"
       actions={
         <>
           {!paid ? (
@@ -133,7 +133,7 @@ export default function DiscoverPage() {
 
       {status === "error" && !profiles.length ? (
         <EmptyState
-          title="Could not load characters"
+          title="Could not load profiles"
           text={error || "Check your connection and try again."}
           action={<Button onClick={() => load(true)}>Try again</Button>}
         />

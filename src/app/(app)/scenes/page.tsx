@@ -29,7 +29,7 @@ export default function ScenesPage() {
   return (
     <Page
       title="Scenes"
-      subtitle="Step into a story and play it out"
+      subtitle="Realistic scenes — step in and play them out"
       toolbar={
         <div className="space-y-3">
           <ChipRow>

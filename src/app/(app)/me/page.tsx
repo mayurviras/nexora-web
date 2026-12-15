@@ -64,7 +64,7 @@ export default function MePage() {
   const language = LANGUAGES.find((l) => l.code === profile.preferred_language)?.name ?? profile.preferred_language_name ?? "Not set";
 
   const share = async () => {
-    const data = { title: "Nexora", text: "Chat with AI characters on Nexora.", url: window.location.origin };
+    const data = { title: "Nexora", text: "Chat with interesting profiles who match your vibe — plus realistic scenes on Nexora.", url: window.location.origin };
     try {
       if (navigator.share) await navigator.share(data);
       else {

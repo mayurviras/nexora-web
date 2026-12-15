@@ -35,11 +35,8 @@ export function BottomNav() {
                 ) : null}
                 <span className="relative">
                   <Icon
-                    className={cn(
-                      "size-[22px] transition-colors",
-                      active ? "text-accent" : item.highlight ? "text-accent/85" : "text-ink-3",
-                    )}
-                    strokeWidth={active || item.highlight ? 2.4 : 2}
+                    className={cn("size-[22px] transition-colors", active ? "text-accent" : "text-ink-3")}
+                    strokeWidth={active ? 2.4 : 2}
                   />
                   {item.badge === "unread" && unread > 0 ? (
                     <span className="absolute -top-1.5 -right-2 flex min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold leading-4 text-white">
@@ -47,9 +44,7 @@ export function BottomNav() {
                     </span>
                   ) : null}
                 </span>
-                <span className={cn("text-[11px] font-semibold", active || item.highlight ? (active ? "text-ink" : "text-ink-2") : "text-ink-3")}>
-                  {item.label}
-                </span>
+                <span className={cn("text-[11px] font-semibold", active ? "text-ink" : "text-ink-3")}>{item.label}</span>
               </Link>
             </li>
           );

@@ -19,7 +19,7 @@ export const LEGAL_DOCS: Record<string, LegalDocument> = {
     "sections": [
       {
         "title": "Entertainment only",
-        "body": "Nexora Chat is an entertainment app. You chat with fictional AI characters for fun. Nothing in the app is a real person, a dating service, medical care, mental-health care, legal advice, or financial advice. Do not rely on a chat for an emergency. If you or someone else is in danger, contact local emergency services."
+        "body": "Nexora Chat is an entertainment app. You chat with interesting fictional profiles and realistic scenes for fun. Nothing in the app is a real person, a dating service, medical care, mental-health care, legal advice, or financial advice. Do not rely on a chat for an emergency. If you or someone else is in danger, contact local emergency services."
       },
       {
         "title": "Who can use Nexora",
@@ -43,11 +43,11 @@ export const LEGAL_DOCS: Record<string, LegalDocument> = {
       },
       {
         "title": "Your messages and characters",
-        "body": "Chats and custom characters are user content. You keep responsibility for what you type and for characters you create. You give us permission to store that content so the app can show your chats, run the AI reply, and review safety reports. Do not submit content you do not have the right to use."
+        "body": "Chats and custom characters are user content. You keep responsibility for what you type and for characters you create. You give us permission to store that content so the app can show your chats, deliver replies, and review safety reports. Do not submit content you do not have the right to use."
       },
       {
         "title": "Report a message or character",
-        "body": "Long-press an AI message and choose Report this message. Open the character menu and choose Report to report the character. Tell us what is wrong and add an optional note. Each report becomes a ticket with a status you can follow in Reports & blocked, which you can open from Profile or from Help. Statuses are Open, In review, and Resolved."
+        "body": "Long-press a message and choose Report this message. Open the character menu and choose Report to report the character. Tell us what is wrong and add an optional note. Each report becomes a ticket with a status you can follow in Reports & blocked, which you can open from Profile or from Help. Statuses are Open, In review, and Resolved."
       },
       {
         "title": "Block a character",
@@ -66,8 +66,8 @@ export const LEGAL_DOCS: Record<string, LegalDocument> = {
         "body": "The free experience may show ads from Google AdMob. A paid plan turns ads off for that plan period. Ads are third-party content. Limit ad personalization in your device settings if you prefer."
       },
       {
-        "title": "AI replies can be wrong",
-        "body": "Replies are generated for entertainment. They can be inaccurate, repetitive, or off-topic. They are not facts, promises, or professional advice. You decide what to do with them."
+        "title": "Replies can be wrong",
+        "body": "Replies are created for entertainment. They can be inaccurate, repetitive, or off-topic. They are not facts, promises, or professional advice. You decide what to do with them."
       },
       {
         "title": "If we suspend access",

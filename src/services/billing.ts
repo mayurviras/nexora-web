@@ -187,7 +187,7 @@ async function openRazorpay(options: {
       amount: options.order.amount,
       currency: options.order.currency,
       order_id: options.order.orderId,
-      name: "Nexora AI",
+      name: "Nexora",
       description: options.description,
       prefill: { name: options.prefill.name ?? "", email: options.prefill.email ?? "" },
       theme: { color: "#FF3D7F", backdrop_color: "#05060a" },

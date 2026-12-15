@@ -7,15 +7,13 @@ export interface NavItem {
   /** Shown in the phone bottom bar. */
   mobile?: boolean;
   badge?: "unread";
-  /** Accent treatment in the side menu so the feature stands out. */
-  highlight?: boolean;
 }
 
 export const NAV: NavItem[] = [
   { href: "/discover", label: "Discover", icon: Compass, mobile: true },
   { href: "/scenes", label: "Scenes", icon: Clapperboard, mobile: true },
   { href: "/chats", label: "Chats", icon: MessageCircle, mobile: true, badge: "unread" },
-  { href: "/create", label: "Create", icon: Sparkles, mobile: true, highlight: true },
+  { href: "/create", label: "Create", icon: Sparkles, mobile: true },
   { href: "/plans", label: "Premium", icon: Crown },
   { href: "/me", label: "Me", icon: User, mobile: true },
 ];

@@ -1,6 +1,6 @@
 # Nexora Web
 
-The web app for Nexora (AI companions). Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4.
+The web app for Nexora (interesting profiles & realistic scenes). Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4.
 
 It uses the same backend flow as the mobile app:
 
@@ -16,7 +16,7 @@ Characters and scenes come from the Node `/mix_profiles` and `/scenarios` endpoi
 - Discover (swipe deck + grid, search, category and vibe filters), Scenes, character detail
 - Chat with typing indicator, message menu (copy, report, retry), blurred media for free users, daily quota
 - Chats list with unread badges, swipe / hover delete, block, report, share
-- Create your own character (paid plans), AI "write it for me"
+- Create your own character (paid plans), "write it for me" draft helper
 - Plans and Razorpay checkout (INR), same Firestore writes as the app
 - Me: profile, language, reports and blocked, support, legal pages, delete account
 - Layouts:
