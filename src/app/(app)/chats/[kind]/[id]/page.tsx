@@ -3,6 +3,7 @@
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { CharacterInfo } from "@/components/chat/character-info";
+import { ChatLanguageGate } from "@/components/chat/chat-language-gate";
 import { ChatView } from "@/components/chat/chat-view";
 import { useWorkspace } from "@/components/layout/workspace-context";
 import { Sheet } from "@/components/ui/sheet";
@@ -23,18 +24,20 @@ export default function ChatPage() {
 
   return (
     <div key={`${kind}:${id}`} className="h-full animate-fade-in">
-      <ChatView
-        kind={kind}
-        id={id}
-        framed={framed}
-        hideInfo={mode === "three"}
-        onInfo={mode === "one" || mode === "two" ? () => setInfo(true) : undefined}
-      />
-      {target && (mode === "one" || mode === "two") ? (
-        <Sheet open={info} onClose={() => setInfo(false)} title={target.name} height="full">
-          <CharacterInfo target={target} compact />
-        </Sheet>
-      ) : null}
+      <ChatLanguageGate>
+        <ChatView
+          kind={kind}
+          id={id}
+          framed={framed}
+          hideInfo={mode === "three"}
+          onInfo={mode === "one" || mode === "two" ? () => setInfo(true) : undefined}
+        />
+        {target && (mode === "one" || mode === "two") ? (
+          <Sheet open={info} onClose={() => setInfo(false)} title={target.name} height="full">
+            <CharacterInfo target={target} compact />
+          </Sheet>
+        ) : null}
+      </ChatLanguageGate>
     </div>
   );
 }
