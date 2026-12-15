@@ -8,7 +8,7 @@ It uses the same backend flow as the mobile app:
 Browser  ->  Node API (Express, Firebase ID token)  ->  Python chat service
 ```
 
-Characters and scenes come from the Node `/mix_profiles` and `/scenarios` endpoints. There is no store-style content filtering on the web.
+Characters and scenes come from the Node `/safe_profiles` and `/safe_scenarios` endpoints. Spicy Chat is hidden on the web.
 
 ## What is in it
 

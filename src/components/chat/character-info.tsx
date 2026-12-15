@@ -12,7 +12,6 @@ import { cn } from "@/lib/utils";
 import { imageUrl } from "@/lib/images";
 import { useIsPaid } from "@/stores/plan";
 import { useCharacterActions } from "./chat-actions";
-import { SpicyButton } from "./spicy-ui";
 
 /** Number of gallery photos free accounts see clear. */
 export const FREE_CLEAR_PHOTOS = 2;
@@ -126,8 +125,6 @@ export function CharacterInfo({ target, compact }: { target: ChatTarget; compact
           ))}
         </div>
       ) : null}
-
-      <SpicyButton target={target} inChat />
 
       <Gallery images={images} name={target.name} />
 

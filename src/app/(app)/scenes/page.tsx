@@ -12,7 +12,7 @@ import { useCatalogLoader, useScenes } from "@/hooks/use-catalog-views";
 import { countBy, filterScenes, type SceneFilter } from "@/lib/filters";
 import { useCatalog } from "@/stores/catalog";
 
-const HEATS = ["Normal", "Bold", "Dirty"];
+const HEATS = ["Normal", "Bold"];
 
 export default function ScenesPage() {
   useCatalogLoader();

@@ -8,7 +8,6 @@ import { CharacterCard } from "@/components/features/cards";
 import { CharacterMenuSheet, useCharacterActions } from "@/components/chat/chat-actions";
 import { Gallery, useGallery } from "@/components/chat/character-info";
 import { ImageViewer } from "@/components/chat/image-viewer";
-import { SpicyButton } from "@/components/chat/spicy-ui";
 import { BackButton } from "@/components/layout/page";
 import { Button, IconButton } from "@/components/ui/button";
 import { CharImage } from "@/components/ui/char-image";
@@ -141,9 +140,7 @@ export default function CharacterPage() {
                 </section>
               ) : null}
 
-              <SpicyButton target={target} className="mt-6 md:max-w-sm" />
-
-              <div className="mt-4 hidden md:block md:max-w-sm">{cta}</div>
+              <div className="mt-6 hidden md:block md:max-w-sm">{cta}</div>
 
               {images.length ? (
                 <section className="mt-8">

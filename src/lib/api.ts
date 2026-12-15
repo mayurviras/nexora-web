@@ -161,12 +161,12 @@ export function normalizeMessage(raw: Record<string, unknown>): ChatMessage {
 /* -------------------------------------------------------------------------- */
 
 export async function fetchProfiles(): Promise<Profile[]> {
-  const res = await request<{ data?: Record<string, unknown>[] }>("/mix_profiles");
+  const res = await request<{ data?: Record<string, unknown>[] }>("/safe_profiles");
   return (res.data ?? []).map(normalizeProfile).filter((p) => p.character_id);
 }
 
 export async function fetchScenes(): Promise<Scene[]> {
-  const res = await request<{ data?: Record<string, unknown>[] }>("/scenarios");
+  const res = await request<{ data?: Record<string, unknown>[] }>("/safe_scenarios");
   return (res.data ?? []).map(normalizeScene).filter((s) => s.character_id);
 }
 
