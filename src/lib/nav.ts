@@ -7,18 +7,20 @@ export interface NavItem {
   /** Shown in the phone bottom bar. */
   mobile?: boolean;
   badge?: "unread";
+  /** Accent treatment in the side menu so the feature stands out. */
+  highlight?: boolean;
 }
 
 export const NAV: NavItem[] = [
   { href: "/discover", label: "Discover", icon: Compass, mobile: true },
   { href: "/scenes", label: "Scenes", icon: Clapperboard, mobile: true },
   { href: "/chats", label: "Chats", icon: MessageCircle, mobile: true, badge: "unread" },
-  { href: "/create", label: "Create", icon: Sparkles },
+  { href: "/create", label: "Create", icon: Sparkles, mobile: true, highlight: true },
   { href: "/plans", label: "Premium", icon: Crown },
   { href: "/me", label: "Me", icon: User, mobile: true },
 ];
 
-export const TAB_ROOTS = ["/discover", "/scenes", "/chats", "/me"];
+export const TAB_ROOTS = ["/discover", "/scenes", "/chats", "/create", "/me"];
 
 export function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);

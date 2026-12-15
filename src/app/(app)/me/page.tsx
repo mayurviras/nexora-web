@@ -26,7 +26,8 @@ import { ConfirmDialog } from "@/components/ui/sheet";
 import { PLAY_STORE_URL } from "@/lib/config";
 import { LANGUAGES } from "@/lib/languages";
 import { daysLeft, errorMessage, formatDate } from "@/lib/utils";
-import { deleteAccount, signOut } from "@/services/auth";
+import { GoogleIcon } from "@/components/marketing/google-icon";
+import { deleteAccount, linkGuestWithGoogle, signOut } from "@/services/auth";
 import { useAuth } from "@/stores/auth";
 import { activePlanId, usePlan } from "@/stores/plan";
 import { toast } from "@/stores/ui";
@@ -40,6 +41,24 @@ export default function MePage() {
   const planId = activePlanId(sub);
   const [confirm, setConfirm] = useState<"" | "signout" | "delete">("");
   const [busy, setBusy] = useState(false);
+  const [linking, setLinking] = useState(false);
+
+  const linkGoogle = async () => {
+    setLinking(true);
+    try {
+      const outcome = await linkGuestWithGoogle();
+      if (outcome === "canceled") return;
+      if (outcome === "redirect") {
+        toast.info("Finish signing in with Google in the new window.");
+        return;
+      }
+      toast.success("Google linked. Your account is saved across devices.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Could not link Google. Please try again."));
+    } finally {
+      setLinking(false);
+    }
+  };
 
   const name = profile.name || user?.displayName || "Guest";
   const language = LANGUAGES.find((l) => l.code === profile.preferred_language)?.name ?? profile.preferred_language_name ?? "Not set";
@@ -102,9 +121,32 @@ export default function MePage() {
         <span className="text-sm font-semibold text-accent-soft">{planId === "free" ? "Upgrade" : "Extend"}</span>
       </Link>
 
+      {user?.isAnonymous ? (
+        <button
+          type="button"
+          onClick={linkGoogle}
+          disabled={linking}
+          className="mb-6 flex w-full items-center gap-4 rounded-3xl border border-line bg-surface p-5 text-left transition-colors hover:border-accent/40 disabled:opacity-60"
+        >
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-white">
+            {linking ? (
+              <span className="size-5 animate-spin rounded-full border-2 border-[#1f1f1f]/30 border-t-[#1f1f1f]" />
+            ) : (
+              <GoogleIcon className="size-6" />
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="font-bold">Sign in with Google</p>
+            <p className="mt-0.5 text-sm text-ink-2">
+              You&apos;re on a guest account. Link Google to keep chats and plans on every device.
+            </p>
+          </div>
+        </button>
+      ) : null}
+
       <SettingsGroup title="Account">
         <SettingsRow icon={<Globe className="size-[18px]" />} label="Language" detail={language} href="/me/language" />
-        <SettingsRow icon={<Sparkles className="size-[18px]" />} label="My characters" detail="Create and manage your own" href="/create" />
+        <SettingsRow icon={<Sparkles className="size-[18px]" />} label="My characters" detail="Manage characters you created" href="/create" />
       </SettingsGroup>
 
       <SettingsGroup title="Safety and help">

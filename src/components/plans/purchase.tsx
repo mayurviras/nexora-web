@@ -3,16 +3,20 @@
 import { motion } from "framer-motion";
 import { Check, CircleAlert, ShieldCheck } from "lucide-react";
 import { useCallback, useState, type ReactNode } from "react";
+import { GoogleIcon } from "@/components/marketing/google-icon";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { durationLabel, planInfo, planPerks } from "@/lib/plans";
 import type { PlanId } from "@/lib/types";
-import { formatDate } from "@/lib/utils";
+import { errorMessage, formatDate } from "@/lib/utils";
+import { linkGuestWithGoogle } from "@/services/auth";
 import { previewPurchase, purchasePlan } from "@/services/billing";
 import { useAuth } from "@/stores/auth";
+import { toast } from "@/stores/ui";
 
 type Stage =
   | { name: "idle" }
+  | { name: "link-google"; plan: PlanId }
   | { name: "confirm"; plan: PlanId }
   | { name: "paying"; plan: PlanId }
   | { name: "success"; plan: PlanId; expiresAt: number; extended: boolean }
@@ -24,11 +28,33 @@ type Stage =
  */
 export function usePurchase(options: { onDone?: () => void } = {}) {
   const [stage, setStage] = useState<Stage>({ name: "idle" });
+  const [linking, setLinking] = useState(false);
   const { onDone } = options;
 
-  const start = useCallback((plan: PlanId) => setStage({ name: "confirm", plan }), []);
+  const start = useCallback((plan: PlanId) => {
+    const anonymous = useAuth.getState().user?.isAnonymous === true;
+    setStage(anonymous ? { name: "link-google", plan } : { name: "confirm", plan });
+  }, []);
+
   const close = useCallback(() => {
-    setStage((current) => (current.name === "paying" ? current : { name: "idle" }));
+    setStage((current) => (current.name === "paying" || linking ? current : { name: "idle" }));
+  }, [linking]);
+
+  const linkGoogle = useCallback(async (plan: PlanId) => {
+    setLinking(true);
+    try {
+      const outcome = await linkGuestWithGoogle();
+      if (outcome === "canceled") return;
+      if (outcome === "redirect") {
+        toast.info("Finish signing in with Google in the new window.");
+        return;
+      }
+      setStage({ name: "confirm", plan });
+    } catch (error) {
+      toast.error(errorMessage(error, "Could not link Google. Please try again."));
+    } finally {
+      setLinking(false);
+    }
   }, []);
 
   const pay = useCallback(async (plan: PlanId) => {
@@ -47,11 +73,41 @@ export function usePurchase(options: { onDone?: () => void } = {}) {
     <Sheet
       open={open}
       onClose={close}
-      dismissible={stage.name !== "paying"}
-      title={stage.name === "confirm" || stage.name === "paying" ? "Confirm your plan" : undefined}
+      dismissible={stage.name !== "paying" && !linking}
+      title={
+        stage.name === "link-google"
+          ? "Save your plan"
+          : stage.name === "confirm" || stage.name === "paying"
+            ? "Confirm your plan"
+            : undefined
+      }
+      subtitle={
+        stage.name === "link-google"
+          ? "Link Google so your purchase stays with you across devices."
+          : undefined
+      }
       size="md"
       footer={
-        stage.name === "confirm" || stage.name === "paying" || stage.name === "failed" ? (
+        stage.name === "link-google" ? (
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              disabled={linking}
+              onClick={() => linkGoogle(stage.plan)}
+              className="flex h-[52px] w-full items-center justify-center gap-3 rounded-2xl bg-white text-[15px] font-semibold text-[#1f1f1f] transition-[transform,opacity] active:scale-[0.98] disabled:opacity-60"
+            >
+              {linking ? (
+                <span className="size-5 animate-spin rounded-full border-2 border-[#1f1f1f]/30 border-t-[#1f1f1f]" />
+              ) : (
+                <GoogleIcon className="size-5" />
+              )}
+              Continue with Google
+            </button>
+            <Button variant="ghost" block disabled={linking} onClick={close}>
+              Not now
+            </Button>
+          </div>
+        ) : stage.name === "confirm" || stage.name === "paying" || stage.name === "failed" ? (
           <div className="space-y-2.5">
             <Button size="lg" block loading={stage.name === "paying"} onClick={() => pay(stage.plan)}>
               {stage.name === "failed" ? "Try again" : `Pay ₹${plan?.priceInr}`}
@@ -78,6 +134,7 @@ export function usePurchase(options: { onDone?: () => void } = {}) {
         ) : undefined
       }
     >
+      {plan && stage.name === "link-google" ? <GuestLinkBody planName={plan.name} /> : null}
       {plan && (stage.name === "confirm" || stage.name === "paying") ? (
         <ConfirmBody planId={plan.id} />
       ) : null}
@@ -110,7 +167,35 @@ export function usePurchase(options: { onDone?: () => void } = {}) {
     </Sheet>
   );
 
-  return { start, element, busy: stage.name === "paying" };
+  return { start, element, busy: stage.name === "paying" || linking };
+}
+
+function GuestLinkBody({ planName }: { planName: string }) {
+  return (
+    <div className="space-y-4 pb-1">
+      <div className="rounded-2xl border border-line bg-surface-2 p-4">
+        <p className="text-sm font-semibold text-ink">You&apos;re on a guest account</p>
+        <p className="mt-2 text-sm leading-relaxed text-ink-2">
+          Guest login stays on this browser only. To track your <span className="font-semibold text-ink">{planName}</span>{" "}
+          plan, keep chats, and use the same account on phone or another device, sign in with Google first.
+        </p>
+      </div>
+      <ul className="space-y-2.5 text-sm text-ink-2">
+        <li className="flex items-start gap-2.5">
+          <Check className="mt-0.5 size-4 shrink-0 text-ok" strokeWidth={3} />
+          Your guest chats stay on this account after you link Google
+        </li>
+        <li className="flex items-start gap-2.5">
+          <Check className="mt-0.5 size-4 shrink-0 text-ok" strokeWidth={3} />
+          Plan status syncs across web and the mobile app
+        </li>
+        <li className="flex items-start gap-2.5">
+          <Check className="mt-0.5 size-4 shrink-0 text-ok" strokeWidth={3} />
+          Takes a few seconds — then you can pay securely
+        </li>
+      </ul>
+    </div>
+  );
 }
 
 function ConfirmBody({ planId }: { planId: PlanId }) {

@@ -9,7 +9,7 @@ import { BottomNav } from "./bottom-nav";
 import { SideNav } from "./side-nav";
 
 /**
- * Phones get one screen at a time with a bottom bar on the four main tabs.
+ * Phones get one screen at a time with a bottom bar on the main tabs.
  * Tablets get a slim rail, desktops a full sidebar.
  */
 export function AppShell({ children }: { children: ReactNode }) {

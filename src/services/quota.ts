@@ -192,6 +192,35 @@ function serialized<T>(action: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/** Creates / links this browser IP to device_message_usage so free limits apply immediately. */
+export async function ensureWebDeviceUsage(): Promise<void> {
+  await loadSettings();
+  const [country, device] = await Promise.all([countryCode(), webUsageId()]);
+  if (!device) return;
+  const uid = firebaseAuth().currentUser?.uid ?? "";
+  const ref = doc(db(), "device_message_usage", device);
+  await runTransaction(db(), async (tx) => {
+    const snap = await tx.get(ref);
+    const data = (snap.data() ?? {}) as Record<string, unknown>;
+    const known = Array.isArray(data.userIds) ? (data.userIds as unknown[]).map(String).filter(Boolean) : [];
+    const userIds = uid && !known.includes(uid) ? [...known, uid] : known;
+    const started = String(data.startedOn ?? "") || dayKey();
+    tx.set(
+      ref,
+      {
+        deviceId: device,
+        region: regionKey(country),
+        startedOn: started,
+        userIds,
+        lastUserId: uid,
+        platform: "web",
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+  });
+}
+
 /** Reads today's allowance without using a message. */
 export function peekFreeQuota(spicy = false) {
   return serialized(() => evaluate(spicy, false));
