@@ -6,10 +6,12 @@ import {
   linkWithRedirect,
   reauthenticateWithPopup,
   signInAnonymously,
+  signInWithCredential,
   signInWithPopup,
   signInWithRedirect,
   signOut as fbSignOut,
   updateProfile,
+  type AuthCredential,
   type User,
 } from "firebase/auth";
 import { deleteDoc, doc, getDoc, runTransaction, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
@@ -21,12 +23,14 @@ import { startUserSync, stopUserSync } from "@/stores/user-sync";
 import { ensureWebDeviceUsage } from "./quota";
 import { countryCode } from "./region";
 
-export type SignInOutcome = "ok" | "canceled" | "redirect";
+export type SignInOutcome = "ok" | "canceled" | "redirect" | "already-in-use";
+
+let pendingGoogleCredential: AuthCredential | null = null;
 
 async function ensureUserDoc(user: User, name: string, email: string) {
   const ref_ = doc(db(), "users", user.uid);
   const existing = await getDoc(ref_).catch(() => null);
-  const data: Record<string, unknown> = {};
+  const data: Record<string, unknown> = { platform: "web" };
   if (!existing?.exists()) data.timestamp = serverTimestamp();
   if (name.trim()) data.name = name.trim();
   if (email.trim()) data.email = email.trim();
@@ -34,7 +38,7 @@ async function ensureUserDoc(user: User, name: string, email: string) {
     const country = await countryCode().catch(() => "");
     if (country) data.country = country;
   }
-  if (Object.keys(data).length) await setDoc(ref_, data, { merge: true });
+  await setDoc(ref_, data, { merge: true });
 }
 
 export async function signInWithGoogle(): Promise<SignInOutcome> {
@@ -168,6 +172,7 @@ export async function linkGuestWithGoogle(): Promise<SignInOutcome> {
   provider.setCustomParameters({ prompt: "select_account" });
   try {
     const result = await linkWithPopup(user, provider);
+    pendingGoogleCredential = null;
     await ensureUserDoc(result.user, result.user.displayName ?? "", result.user.email ?? "");
     useAuth.getState().setUser({
       uid: result.user.uid,
@@ -181,7 +186,8 @@ export async function linkGuestWithGoogle(): Promise<SignInOutcome> {
     const code = (error as { code?: string }).code ?? "";
     if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") return "canceled";
     if (code === "auth/credential-already-in-use" || code === "auth/email-already-in-use") {
-      throw new Error("That Google account already belongs to another Nexora user. Try a different Google account.");
+      pendingGoogleCredential = GoogleAuthProvider.credentialFromError(error as never);
+      return "already-in-use";
     }
     if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
       await linkWithRedirect(user, provider);
@@ -189,6 +195,22 @@ export async function linkGuestWithGoogle(): Promise<SignInOutcome> {
     }
     throw error;
   }
+}
+
+/**
+ * Guest tried to use a Google account that already has a Nexora user.
+ * Sign the guest out, then sign in with that Google account.
+ */
+export async function switchGuestToExistingGoogle(): Promise<SignInOutcome> {
+  const credential = pendingGoogleCredential;
+  pendingGoogleCredential = null;
+  await fbSignOut(firebaseAuth());
+  if (credential) {
+    const result = await signInWithCredential(firebaseAuth(), credential);
+    await ensureUserDoc(result.user, result.user.displayName ?? "", result.user.email ?? "");
+    return "ok";
+  }
+  return signInWithGoogle();
 }
 
 export async function completeAccountSetup(input: { name: string; dateOfBirth: Date }) {
@@ -209,6 +231,7 @@ export async function completeAccountSetup(input: { name: string; dateOfBirth: D
       policiesVersion: POLICIES_VERSION,
       lastUpdated: serverTimestamp(),
       isGuestProfile: user.isAnonymous,
+      platform: "web",
     },
     { merge: true },
   );

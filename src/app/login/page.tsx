@@ -11,7 +11,8 @@ import { Button } from "@/components/ui/button";
 import { LogoMark } from "@/components/ui/logo";
 import { safeNext } from "@/lib/nav";
 import { errorMessage } from "@/lib/utils";
-import { signInAsGuest, signInWithGoogle } from "@/services/auth";
+import { GoogleAccountExistsDialog } from "@/components/auth/google-account-exists";
+import { linkGuestWithGoogle, signInAsGuest, signInWithGoogle, switchGuestToExistingGoogle } from "@/services/auth";
 import { useAuth } from "@/stores/auth";
 import { toast } from "@/stores/ui";
 
@@ -19,25 +20,59 @@ function LoginInner() {
   const router = useRouter();
   const next = safeNext(useSearchParams().get("next"));
   const status = useAuth((s) => s.status);
+  const user = useAuth((s) => s.user);
   const [busy, setBusy] = useState<"google" | "guest" | "">("");
+  const [existsOpen, setExistsOpen] = useState(false);
+  const [switching, setSwitching] = useState(false);
 
   useEffect(() => {
+    // Guests can stay on login to switch to Google. Only real accounts skip this page.
+    if (user?.isAnonymous) return;
     if (status === "ready") router.replace(next);
     else if (status === "needs-setup") router.replace("/onboarding");
-  }, [status, next, router]);
+  }, [status, user?.isAnonymous, next, router]);
 
   const run = async (kind: "google" | "guest") => {
     setBusy(kind);
     try {
       if (kind === "google") {
-        const outcome = await signInWithGoogle();
-        if (outcome === "canceled") setBusy("");
+        if (user?.isAnonymous) {
+          const outcome = await linkGuestWithGoogle();
+          if (outcome === "already-in-use") {
+            setBusy("");
+            setExistsOpen(true);
+            return;
+          }
+          if (outcome === "canceled") setBusy("");
+        } else {
+          const outcome = await signInWithGoogle();
+          if (outcome === "canceled") setBusy("");
+        }
+      } else if (user?.isAnonymous) {
+        router.replace(next);
       } else {
         await signInAsGuest();
       }
     } catch (error) {
       setBusy("");
       toast.error(errorMessage(error, "Sign in failed. Please try again."));
+    }
+  };
+
+  const switchGoogle = async () => {
+    setSwitching(true);
+    try {
+      const outcome = await switchGuestToExistingGoogle();
+      if (outcome === "canceled") {
+        setSwitching(false);
+        return;
+      }
+      setExistsOpen(false);
+    } catch (error) {
+      toast.error(errorMessage(error, "Could not sign in with Google. Please try again."));
+    } finally {
+      setSwitching(false);
+      setBusy("");
     }
   };
 
@@ -99,6 +134,12 @@ function LoginInner() {
           </p>
         </div>
       </main>
+      <GoogleAccountExistsDialog
+        open={existsOpen}
+        loading={switching}
+        onSwitch={switchGoogle}
+        onClose={() => setExistsOpen(false)}
+      />
     </div>
   );
 }

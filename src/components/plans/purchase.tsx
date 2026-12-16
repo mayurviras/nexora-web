@@ -9,7 +9,8 @@ import { Sheet } from "@/components/ui/sheet";
 import { durationLabel, planInfo, planPerks } from "@/lib/plans";
 import type { PlanId } from "@/lib/types";
 import { errorMessage, formatDate } from "@/lib/utils";
-import { linkGuestWithGoogle } from "@/services/auth";
+import { GoogleAccountExistsDialog } from "@/components/auth/google-account-exists";
+import { linkGuestWithGoogle, switchGuestToExistingGoogle } from "@/services/auth";
 import { previewPurchase, purchasePlan } from "@/services/billing";
 import { useAuth } from "@/stores/auth";
 import { toast } from "@/stores/ui";
@@ -29,6 +30,8 @@ type Stage =
 export function usePurchase(options: { onDone?: () => void } = {}) {
   const [stage, setStage] = useState<Stage>({ name: "idle" });
   const [linking, setLinking] = useState(false);
+  const [existsOpen, setExistsOpen] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const { onDone } = options;
 
   const start = useCallback((plan: PlanId) => {
@@ -45,6 +48,10 @@ export function usePurchase(options: { onDone?: () => void } = {}) {
     try {
       const outcome = await linkGuestWithGoogle();
       if (outcome === "canceled") return;
+      if (outcome === "already-in-use") {
+        setExistsOpen(true);
+        return;
+      }
       if (outcome === "redirect") {
         toast.info("Finish signing in with Google in the new window.");
         return;
@@ -54,6 +61,22 @@ export function usePurchase(options: { onDone?: () => void } = {}) {
       toast.error(errorMessage(error, "Could not link Google. Please try again."));
     } finally {
       setLinking(false);
+    }
+  }, []);
+
+  const switchGoogle = useCallback(async (plan: PlanId) => {
+    setSwitching(true);
+    try {
+      const outcome = await switchGuestToExistingGoogle();
+      if (outcome === "canceled") return;
+      setExistsOpen(false);
+      const { user, status } = useAuth.getState();
+      if (user && !user.isAnonymous && status === "ready") setStage({ name: "confirm", plan });
+      else setStage({ name: "idle" });
+    } catch (error) {
+      toast.error(errorMessage(error, "Could not sign in with Google. Please try again."));
+    } finally {
+      setSwitching(false);
     }
   }, []);
 
@@ -70,6 +93,7 @@ export function usePurchase(options: { onDone?: () => void } = {}) {
   const plan = open ? planInfo(stage.plan) : null;
 
   const element: ReactNode = (
+    <>
     <Sheet
       open={open}
       onClose={close}
@@ -165,9 +189,18 @@ export function usePurchase(options: { onDone?: () => void } = {}) {
         </div>
       ) : null}
     </Sheet>
+    <GoogleAccountExistsDialog
+      open={existsOpen}
+      loading={switching}
+      onSwitch={() => {
+        if (stage.name === "link-google" || stage.name === "confirm" || stage.name === "failed") switchGoogle(stage.plan);
+      }}
+      onClose={() => setExistsOpen(false)}
+    />
+    </>
   );
 
-  return { start, element, busy: stage.name === "paying" || linking };
+  return { start, element, busy: stage.name === "paying" || linking || switching };
 }
 
 function GuestLinkBody({ planName }: { planName: string }) {

@@ -207,8 +207,10 @@ export function planPerks(plan: PlanInfo): string[] {
   const perks = ["No ads", "Chat GIFs and photos play clear", "Create your own characters"];
   if (plan.isUnlimited || plan.dailyTotalMessageLimit === null) {
     perks.push("Unlimited messages each day");
+    perks.push("Unlimited spicy messages");
   } else {
     perks.push(`${plan.dailyTotalMessageLimit} messages / day`);
+    perks.push(`Up to ${plan.dailySpicyMessageLimit ?? 0} spicy / day (inside your daily total)`);
   }
   perks.push("Works in the app and on the web");
   return perks;

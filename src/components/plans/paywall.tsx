@@ -80,7 +80,7 @@ function copyFor(reason: PaywallReason): Copy {
     case "media":
       return { icon: <ImageIcon className="size-7" />, title: "See photos and GIFs clear", text: "Free accounts see them blurred. Any paid plan shows them in full." };
     default:
-      return { icon: <Crown className="size-7" />, title: "Go Premium", text: "Daily allowances, clear photos and your own characters." };
+      return { icon: <Crown className="size-7" />, title: "Go Premium", text: "Daily allowances, clear photos, your own characters and Spicy Chat." };
   }
 }
 
@@ -132,7 +132,9 @@ export function usePaywall(options: { onDone?: () => void } = {}) {
                     </span>
                     <span className="mt-0.5 block text-xs text-ink-2">
                       {durationLabel(plan.durationDays)} ·{" "}
-                      {plan.isUnlimited ? "unlimited messages" : `${plan.dailyTotalMessageLimit} messages / day`}
+                      {plan.isUnlimited
+                        ? "unlimited messages"
+                        : `${plan.dailyTotalMessageLimit} / day · up to ${plan.dailySpicyMessageLimit} spicy`}
                     </span>
                   </span>
                   <span className="text-lg font-extrabold">₹{plan.priceInr}</span>

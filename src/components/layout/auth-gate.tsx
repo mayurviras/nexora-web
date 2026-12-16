@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/utils";
@@ -10,17 +10,27 @@ import { SoftProfilePrompt } from "./soft-profile-prompt";
 import { Splash } from "./splash";
 import { AppShell } from "./app-shell";
 
+function isDiscoverPath(pathname: string) {
+  return pathname === "/discover" || pathname === "/discover/";
+}
+
 /** Screens inside the app only render for a signed-in, set-up account. */
 export function AuthGate({ children }: { children: ReactNode }) {
   const status = useAuth((s) => s.status);
   const user = useAuth((s) => s.user);
   const error = useAuth((s) => s.error);
   const router = useRouter();
+  const pathname = usePathname();
+  const discover = isDiscoverPath(pathname);
   const [bootLabel, setBootLabel] = useState("Getting things ready…");
   const [bootError, setBootError] = useState("");
 
   useEffect(() => {
     if (status === "signed-out") {
+      if (!discover) {
+        router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+        return;
+      }
       setBootError("");
       setBootLabel("Starting as guest…");
       void bootstrapGuestSession(setBootLabel).catch((err) => {
@@ -40,7 +50,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       }
       router.replace("/onboarding");
     }
-  }, [status, user?.isAnonymous, router]);
+  }, [status, user?.isAnonymous, router, pathname, discover]);
 
   if (status === "ready") {
     return (
@@ -82,5 +92,5 @@ export function AuthGate({ children }: { children: ReactNode }) {
     );
   }
 
-  return <Splash label={bootLabel} />;
+  return <Splash label={discover ? bootLabel : "Getting things ready…"} />;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, Copy, EllipsisVertical, Flag, Info, UserX } from "lucide-react";
+import { ArrowDown, Copy, EllipsisVertical, Flag, Flame, Info, Loader2, UserX } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BackButton } from "@/components/layout/page";
@@ -12,6 +12,8 @@ import { EmptyState, Skeleton } from "@/components/ui/empty";
 import { Sheet } from "@/components/ui/sheet";
 import { useCatalogLoader, useTarget } from "@/hooks/use-catalog-views";
 import { useIsMobile, useVisualViewportFit } from "@/hooks/use-media";
+import { useSpicyChat } from "@/hooks/use-spicy";
+import { isAdultText } from "@/lib/adult-detector";
 import { chatHref } from "@/lib/targets";
 import type { ChatKind, ChatMessage, ChatTarget } from "@/lib/types";
 import { cn, dayKey, dayLabel } from "@/lib/utils";
@@ -28,6 +30,7 @@ import { CharacterMenuSheet, ReportSheet, useCharacterActions } from "./chat-act
 import { ChatInput, type ChatInputHandle } from "./chat-input";
 import { ImageViewer } from "./image-viewer";
 import { MessageBubble } from "./message-bubble";
+import { SpicyInviteSheet } from "./spicy-ui";
 import { TypingIndicator } from "./typing-indicator";
 
 interface Props {
@@ -39,6 +42,17 @@ interface Props {
   onInfo?: () => void;
   /** The profile is already on screen beside the frame. */
   hideInfo?: boolean;
+}
+
+function aiWantsSpicy(text: string): boolean {
+  const value = text.toLowerCase();
+  return (
+    value.includes("spicy chat") ||
+    value.includes("spicychat") ||
+    value.includes("turn on spicy") ||
+    value.includes("spicy chat on") ||
+    value.includes("spicy on karo")
+  );
 }
 
 function starters(target: ChatTarget, hinglish: boolean): string[] {
@@ -69,7 +83,9 @@ export function ChatView({ kind, id, framed, onInfo, hideInfo }: Props) {
   const paywall = usePaywall();
   const showPaywall = paywall.show;
   const actions = useCharacterActions(target);
+  const spicy = useSpicyChat(target, showPaywall);
 
+  const [invite, setInvite] = useState<null | { fromHer: boolean }>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [selected, setSelected] = useState<ChatMessage | null>(null);
   const [reporting, setReporting] = useState<string | null>(null);
@@ -93,10 +109,59 @@ export function ChatView({ kind, id, framed, onInfo, hideInfo }: Props) {
   }, [unread, kind, id, target]);
 
   const messageCount = thread.messages.length;
+  const spicyOn = spicy.on;
   useEffect(() => {
     if (paid) return;
-    peekFreeQuota(false).then(setQuota).catch(() => {});
-  }, [paid, messageCount]);
+    peekFreeQuota(spicyOn).then(setQuota).catch(() => {});
+  }, [paid, messageCount, spicyOn]);
+
+  // Spicy Chat invites, same triggers as the app: she asks for it, or you keep sending adult messages.
+  const spicyOnRef = useRef(spicyOn);
+  spicyOnRef.current = spicyOn;
+  const enteredAt = useRef(Date.now() / 1000);
+  const seenReplies = useRef(new Set<string>());
+  const inviteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    enteredAt.current = Date.now() / 1000;
+    seenReplies.current = new Set();
+    setInvite(null);
+    return () => {
+      if (inviteTimer.current) clearTimeout(inviteTimer.current);
+    };
+  }, [kind, id]);
+
+  useEffect(() => {
+    if (thread.status !== "ready") return;
+    for (const message of thread.messages) {
+      if (message.role !== "assistant" || seenReplies.current.has(message.content)) continue;
+      seenReplies.current.add(message.content);
+      // Messages that were already there when the chat opened do not count.
+      if (message.timestamp < enteredAt.current - 1) continue;
+      if (!aiWantsSpicy(message.content)) continue;
+      if (inviteTimer.current) clearTimeout(inviteTimer.current);
+      inviteTimer.current = setTimeout(() => {
+        if (!spicyOnRef.current) setInvite({ fromHer: true });
+      }, 3000);
+      break;
+    }
+  }, [thread.messages, thread.status]);
+
+  const noteAdultMessage = useCallback(
+    (text: string) => {
+      if (spicyOnRef.current || !isAdultText(text)) return;
+      const key = `nexora.spicy.count.${kind}.${id}`;
+      let count = 0;
+      try {
+        count = Number(localStorage.getItem(key) || 0) + 1;
+        localStorage.setItem(key, String(count));
+      } catch {
+        count = 1;
+      }
+      if (count % 2 === 0) setInvite({ fromHer: false });
+    },
+    [kind, id],
+  );
 
   const scrollToBottom = useCallback((smooth: boolean) => {
     const el = scroller.current;
@@ -133,26 +198,44 @@ export function ChatView({ kind, id, framed, onInfo, hideInfo }: Props) {
     });
   }, [thread.messages]);
 
+  const syncSpicyFlag = spicy.syncFlag;
   const handleSend = useCallback(
     async (text: string) => {
       if (!target) return false;
       stick.current = true;
-      const result = await send(target, text, false);
+      // While Spicy Chat is on, every user message counts as spicy.
+      const spicyMode = spicyOn;
+      const result = await send(target, text, spicyMode, syncSpicyFlag);
       if (result.ok) {
-        if (result.totalExhausted) {
-          showPaywall(paid ? { kind: "on-demand", spicy: false } : { kind: "generic" });
+        noteAdultMessage(text);
+        if (result.spicyExhausted && spicyOn) {
+          await spicy.disable({ silent: true });
+          showPaywall({ kind: "on-demand", spicy: true });
+        } else if (result.totalExhausted) {
+          showPaywall(paid ? { kind: "on-demand", spicy: spicyOn } : { kind: "generic" });
         }
         return true;
       }
       if (result.reason === "quota") {
+        if (result.quota.block === "spicy" && spicyOn) {
+          await spicy.disable({ silent: true });
+        }
         showPaywall({ kind: "quota", quota: result.quota });
       } else if (result.reason === "adult-limit") {
-        showPaywall({ kind: "on-demand", spicy: false });
+        if ((result.spend?.block === "daily-spicy" || result.spend?.spicy) && spicyOn) {
+          await spicy.disable({ silent: true });
+        }
+        showPaywall({ kind: "on-demand", spicy: Boolean(result.spend?.spicy || spicyOn) });
       }
       return false;
     },
-    [target, send, showPaywall, paid],
+    [target, send, showPaywall, spicyOn, syncSpicyFlag, noteAdultMessage, spicy, paid],
   );
+
+  const turnOnFromInvite = useCallback(async () => {
+    setInvite(null);
+    await spicy.enable("chat");
+  }, [spicy]);
 
   const hinglish = ["hi", "hinglish"].includes(language.toLowerCase());
   const showStarters = target && thread.status === "ready" && !thread.typing && thread.messages.filter((m) => m.role === "user").length === 0;
@@ -202,6 +285,20 @@ export function ChatView({ kind, id, framed, onInfo, hideInfo }: Props) {
           </div>
         )}
         {!paid && !framed ? <PlanBadgeLink /> : null}
+        {target ? (
+          <IconButton
+            label={spicy.busy ? "Updating Spicy Chat" : spicyOn ? "Turn off Spicy Chat" : "Turn on Spicy Chat"}
+            onClick={() => spicy.toggle()}
+            disabled={spicy.busy}
+            className={spicyOn ? "text-accent" : undefined}
+          >
+            {spicy.busy ? (
+              <Loader2 className="size-5 animate-spin" />
+            ) : (
+              <Flame className={cn("size-5", spicyOn && "fill-accent/30")} />
+            )}
+          </IconButton>
+        ) : null}
         {onInfo ? (
           <IconButton label="Profile" onClick={onInfo}>
             <Info className="size-5" />
@@ -264,7 +361,7 @@ export function ChatView({ kind, id, framed, onInfo, hideInfo }: Props) {
                 last={last}
                 mediaLocked={!paid && message.role === "assistant"}
                 onMenu={setSelected}
-                onRetry={(messageId) => target && retry(target, messageId, false)}
+                onRetry={(messageId) => target && retry(target, messageId, spicyOn)}
                 onOpenImage={setViewing}
                 onUnlock={() => showPaywall({ kind: "media" })}
               />
@@ -336,7 +433,24 @@ export function ChatView({ kind, id, framed, onInfo, hideInfo }: Props) {
       </footer>
 
       {target ? (
-        <CharacterMenuSheet open={menuOpen} onClose={() => setMenuOpen(false)} target={target} actions={actions} />
+        <CharacterMenuSheet
+          open={menuOpen}
+          onClose={() => setMenuOpen(false)}
+          target={target}
+          actions={actions}
+          spicy={{ on: spicyOn, busy: spicy.busy, onToggle: () => spicy.toggle() }}
+        />
+      ) : null}
+      {target ? (
+        <SpicyInviteSheet
+          open={invite !== null}
+          name={target.name}
+          fromHer={invite?.fromHer ?? false}
+          hindi={language.toLowerCase() === "hi"}
+          busy={spicy.busy}
+          onEnable={turnOnFromInvite}
+          onClose={() => setInvite(null)}
+        />
       ) : null}
 
       <Sheet open={Boolean(selected)} onClose={() => setSelected(null)} size="sm" title="Message">

@@ -9,12 +9,13 @@ import { PlanCards } from "@/components/plans/plan-cards";
 import { usePurchase } from "@/components/plans/purchase";
 import { Badge } from "@/components/ui/chip";
 import { Button } from "@/components/ui/button";
-import { activePlanId, totalRemaining, usePlan } from "@/stores/plan";
+import { adultRemaining, activePlanId, totalRemaining, usePlan } from "@/stores/plan";
 import { daysLeft, formatDate } from "@/lib/utils";
 import { planInfo } from "@/lib/plans";
 
 const FAQ = [
   ["Does it renew by itself?", "No. Each plan is a one-time payment for a set number of days. Buy again before it ends and the days are added on top."],
+  ["Are spicy messages extra?", "No. Your daily total is the full limit. Spicy messages come out of that same total."],
   ["What are extra message packs?", "If you have an active paid plan, you can buy add-on messages. They are used after today's daily limit and stay available until the plan ends."],
   ["Will it work in the app too?", "Yes. Your plan belongs to your account, so it shows up in the Android and iPhone app after you sign in."],
   ["How do I pay?", "Razorpay opens a secure window with UPI, cards and netbanking. Prices are in Indian rupees."],
@@ -26,6 +27,7 @@ export default function PlansPage() {
   const planId = activePlanId(sub);
   const info = planInfo(planId);
   const purchase = usePurchase({ onDone: () => router.push("/discover") });
+  const spicyLeft = adultRemaining(sub);
   const totalLeft = totalRemaining(sub);
   const [onDemandOpen, setOnDemandOpen] = useState(false);
 
@@ -43,9 +45,11 @@ export default function PlansPage() {
             </div>
             <p className="mt-1 text-sm leading-relaxed text-ink-2">
               {planId === "free"
-                ? "Free accounts get a daily message allowance. Pick a plan for higher limits, clear GIFs, and character creation."
+                ? "Free accounts get a daily message allowance, including spicy messages. Pick a plan for higher limits, clear GIFs, and character creation."
                 : `Until ${formatDate(sub.expiresAt)} · ${daysLeft(sub.expiresAt)} days left${
-                    totalLeft === null ? " · unlimited messages" : ` · ${totalLeft} messages left today`
+                    totalLeft === null
+                      ? " · unlimited messages"
+                      : ` · ${totalLeft} messages left today${spicyLeft === null ? "" : ` · ${spicyLeft} spicy left`}`
                   }${
                     sub.onDemandTotalRemaining > 0
                       ? ` · ${sub.onDemandTotalRemaining} extra saved`
@@ -57,7 +61,7 @@ export default function PlansPage() {
       </section>
 
       <p className="mb-4 text-sm leading-relaxed text-ink-2">
-        Each plan has a clear daily message limit. Extra packs are available while a paid plan is active.
+        Daily total is your full message limit. Spicy messages come out of that same total — they are not extra.
       </p>
 
       <PlanCards current={planId} onSelect={purchase.start} />

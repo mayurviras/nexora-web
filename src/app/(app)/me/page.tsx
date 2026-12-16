@@ -27,7 +27,8 @@ import { PLAY_STORE_URL } from "@/lib/config";
 import { LANGUAGES } from "@/lib/languages";
 import { daysLeft, errorMessage, formatDate } from "@/lib/utils";
 import { GoogleIcon } from "@/components/marketing/google-icon";
-import { deleteAccount, linkGuestWithGoogle, signOut } from "@/services/auth";
+import { GoogleAccountExistsDialog } from "@/components/auth/google-account-exists";
+import { deleteAccount, linkGuestWithGoogle, signOut, switchGuestToExistingGoogle } from "@/services/auth";
 import { useAuth } from "@/stores/auth";
 import { activePlanId, usePlan } from "@/stores/plan";
 import { toast } from "@/stores/ui";
@@ -42,12 +43,18 @@ export default function MePage() {
   const [confirm, setConfirm] = useState<"" | "signout" | "delete">("");
   const [busy, setBusy] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [existsOpen, setExistsOpen] = useState(false);
+  const [switching, setSwitching] = useState(false);
 
   const linkGoogle = async () => {
     setLinking(true);
     try {
       const outcome = await linkGuestWithGoogle();
       if (outcome === "canceled") return;
+      if (outcome === "already-in-use") {
+        setExistsOpen(true);
+        return;
+      }
       if (outcome === "redirect") {
         toast.info("Finish signing in with Google in the new window.");
         return;
@@ -57,6 +64,19 @@ export default function MePage() {
       toast.error(errorMessage(error, "Could not link Google. Please try again."));
     } finally {
       setLinking(false);
+    }
+  };
+
+  const switchGoogle = async () => {
+    setSwitching(true);
+    try {
+      const outcome = await switchGuestToExistingGoogle();
+      if (outcome === "canceled") return;
+      setExistsOpen(false);
+    } catch (error) {
+      toast.error(errorMessage(error, "Could not sign in with Google. Please try again."));
+    } finally {
+      setSwitching(false);
     }
   };
 
@@ -186,6 +206,12 @@ export default function MePage() {
         loading={busy}
         onClose={() => setConfirm("")}
         onConfirm={() => leave("delete")}
+      />
+      <GoogleAccountExistsDialog
+        open={existsOpen}
+        loading={switching}
+        onSwitch={switchGoogle}
+        onClose={() => setExistsOpen(false)}
       />
     </Page>
   );

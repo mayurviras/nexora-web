@@ -83,7 +83,7 @@ export function SideNav({ wide }: { wide: boolean }) {
           </span>
           <span className="mt-1.5 block text-xs leading-relaxed text-ink-2">
             {planId === "free"
-              ? "Unlimited chats, clear photos and more."
+              ? "Unlimited chats, clear photos and spicy mode."
               : `${daysLeft(sub.expiresAt)} days left on your plan.`}
           </span>
         </Link>

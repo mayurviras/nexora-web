@@ -3,7 +3,7 @@ import { fetchProfiles, fetchScenes, listCustomCharacters } from "@/lib/api";
 import type { CustomCharacter, Profile, Scene } from "@/lib/types";
 import { errorMessage } from "@/lib/utils";
 
-const CACHE_KEY = "nexora.catalog.v1";
+const CACHE_KEY = "nexora.catalog.v2";
 const CACHE_TTL = 6 * 60 * 60 * 1000;
 
 interface CatalogState {
