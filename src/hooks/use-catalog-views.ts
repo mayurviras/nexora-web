@@ -5,6 +5,8 @@ import { orderProfiles, orderScenes, sessionSeed } from "@/lib/order";
 import { chatItemToTarget, customToTarget, profileToTarget, sceneToTarget } from "@/lib/targets";
 import type { ChatKind, ChatTarget } from "@/lib/types";
 import { fetchCharacter } from "@/lib/api";
+import { firebaseAuth } from "@/lib/firebase";
+import { useAuth } from "@/stores/auth";
 import { useBlocked } from "@/stores/blocked";
 import { useCatalog } from "@/stores/catalog";
 import { useChats } from "@/stores/chats";
@@ -46,6 +48,7 @@ export function useTarget(kind: ChatKind, id: string): { target: ChatTarget | nu
   const loadCustoms = useCatalog((s) => s.loadCustoms);
   const language = useCatalog((s) => s.language);
   const chats = useChats((s) => s.items);
+  const signedIn = Boolean(useAuth((s) => s.user));
   const [fetched, setFetched] = useState<ChatTarget | null>(null);
   const [fetching, setFetching] = useState(false);
 
@@ -69,11 +72,12 @@ export function useTarget(kind: ChatKind, id: string): { target: ChatTarget | nu
 
   const isCustomId = id.startsWith("UC");
   useEffect(() => {
-    if (isCustomId && !customsLoaded) loadCustoms();
-  }, [isCustomId, customsLoaded, loadCustoms]);
+    if (isCustomId && !customsLoaded && signedIn) loadCustoms();
+  }, [isCustomId, customsLoaded, loadCustoms, signedIn]);
 
   useEffect(() => {
     if (found || kind !== "c" || fetched?.id === id) return;
+    if (!signedIn && !firebaseAuth().currentUser) return;
     let live = true;
     setFetching(true);
     fetchCharacter(id)
@@ -83,7 +87,7 @@ export function useTarget(kind: ChatKind, id: string): { target: ChatTarget | nu
     return () => {
       live = false;
     };
-  }, [found, kind, id, fetched?.id]);
+  }, [found, kind, id, fetched?.id, signedIn]);
 
   const target = found ?? (fetched?.id === id ? fetched : null) ?? fromChats;
   const loading = !target && (fetching || (isCustomId && !customsLoaded) || useCatalog.getState().status === "loading");

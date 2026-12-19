@@ -2,6 +2,7 @@ import { API_URL } from "./config";
 import { firebaseAuth } from "./firebase";
 import { toNumber, toStringArray } from "./utils";
 import type { ChatMessage, CustomCharacter, Profile, Scene } from "./types";
+import { catalogBrowseKey, clearCatalogBrowseKey } from "@/services/catalog-key";
 
 export class ApiError extends Error {
   status: number;
@@ -45,6 +46,49 @@ async function request<T = unknown>(path: string, options: RequestOptions = {}, 
   }
 
   if (response.status === 401 && !retried) return request<T>(path, options, true);
+
+  const raw = await response.text();
+  let payload: Record<string, unknown> = {};
+  try {
+    payload = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+  } catch {
+    payload = {};
+  }
+  if (!response.ok) {
+    const message =
+      (typeof payload.message === "string" && payload.message) ||
+      (typeof payload.detail === "string" && payload.detail) ||
+      (response.status === 404 ? "Not found." : "Something went wrong. Please try again.");
+    throw new ApiError(message, response.status, typeof payload.error === "string" ? payload.error : undefined);
+  }
+  return payload as T;
+}
+
+async function catalogHeaders(retried: boolean): Promise<Record<string, string>> {
+  const user = firebaseAuth().currentUser;
+  if (user) return { Authorization: `Bearer ${await user.getIdToken(retried)}` };
+  return { "X-API-KEY": await catalogBrowseKey(retried) };
+}
+
+/** Catalog lists: Firebase token when signed in, rotating browse key when signed out. */
+async function catalogRequest<T = unknown>(path: string, retried = false): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      headers: {
+        "Content-Type": "application/json",
+        ...(await catalogHeaders(retried)),
+      },
+    });
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError("Could not reach Nexora. Check your connection and try again.", 0, "network");
+  }
+
+  if (response.status === 401 && !retried) {
+    if (!firebaseAuth().currentUser) clearCatalogBrowseKey();
+    return catalogRequest<T>(path, true);
+  }
 
   const raw = await response.text();
   let payload: Record<string, unknown> = {};
@@ -161,12 +205,12 @@ export function normalizeMessage(raw: Record<string, unknown>): ChatMessage {
 /* -------------------------------------------------------------------------- */
 
 export async function fetchProfiles(): Promise<Profile[]> {
-  const res = await request<{ data?: Record<string, unknown>[] }>("/mix_profiles");
+  const res = await catalogRequest<{ data?: Record<string, unknown>[] }>("/mix_profiles");
   return (res.data ?? []).map(normalizeProfile).filter((p) => p.character_id);
 }
 
 export async function fetchScenes(): Promise<Scene[]> {
-  const res = await request<{ data?: Record<string, unknown>[] }>("/scenarios");
+  const res = await catalogRequest<{ data?: Record<string, unknown>[] }>("/scenarios");
   return (res.data ?? []).map(normalizeScene).filter((s) => s.character_id);
 }
 

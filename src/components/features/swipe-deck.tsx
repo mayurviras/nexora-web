@@ -7,8 +7,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CharImage } from "@/components/ui/char-image";
+import { gatedHref } from "@/lib/nav";
 import { chatHref } from "@/lib/targets";
 import type { Profile } from "@/lib/types";
+import { useAuth } from "@/stores/auth";
 
 type Dir = 1 | -1;
 
@@ -100,6 +102,7 @@ function TopCard({ profile, onSwipe }: { profile: Profile; onSwipe: (dir: Dir) =
 
 export function SwipeDeck({ profiles }: { profiles: Profile[] }) {
   const router = useRouter();
+  const signedOut = useAuth((s) => s.status === "signed-out");
   const [index, setIndex] = useState(0);
   const [dir, setDir] = useState<Dir>(1);
 
@@ -117,7 +120,7 @@ export function SwipeDeck({ profiles }: { profiles: Profile[] }) {
     if (!current) return;
     setDir(direction);
     setIndex((i) => i + 1);
-    if (direction === 1) router.push(chatHref("c", current.character_id));
+    if (direction === 1) router.push(gatedHref(chatHref("c", current.character_id), signedOut));
   };
 
   useEffect(() => {

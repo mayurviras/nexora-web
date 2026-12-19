@@ -9,11 +9,13 @@ import { Chip } from "@/components/ui/chip";
 import { Textarea } from "@/components/ui/field";
 import { ConfirmDialog, Sheet } from "@/components/ui/sheet";
 import { REPORT_CHARACTER_OPTIONS, REPORT_MESSAGE_OPTIONS } from "@/lib/character-options";
+import { loginHref } from "@/lib/nav";
 import { chatHref } from "@/lib/targets";
 import type { ChatTarget } from "@/lib/types";
 import { errorMessage } from "@/lib/utils";
 import { blockCharacter, reportCharacter, reportMessage } from "@/services/safety";
 import { deleteConversation } from "@/services/chatlist";
+import { useAuth } from "@/stores/auth";
 import { toast } from "@/stores/ui";
 
 export function ReportSheet({
@@ -103,11 +105,22 @@ export function ReportSheet({
  */
 export function useCharacterActions(target: ChatTarget | null, options: { onCleared?: () => void } = {}) {
   const router = useRouter();
+  const signedOut = useAuth((s) => s.status === "signed-out");
   const [dialog, setDialog] = useState<"" | "clear" | "block" | "report">("");
   const [busy, setBusy] = useState(false);
   const { onCleared } = options;
 
   const close = useCallback(() => setDialog(""), []);
+  const requireLogin = useCallback(
+    (next: () => void) => {
+      if (signedOut) {
+        router.push(loginHref(window.location.pathname));
+        return;
+      }
+      next();
+    },
+    [router, signedOut],
+  );
 
   const share = useCallback(async () => {
     if (!target) return;
@@ -175,9 +188,9 @@ export function useCharacterActions(target: ChatTarget | null, options: { onClea
   return {
     element,
     share,
-    askClear: () => setDialog("clear"),
-    askBlock: () => setDialog("block"),
-    askReport: () => setDialog("report"),
+    askClear: () => requireLogin(() => setDialog("clear")),
+    askBlock: () => requireLogin(() => setDialog("block")),
+    askReport: () => requireLogin(() => setDialog("report")),
   };
 }
 

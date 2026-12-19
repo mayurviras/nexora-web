@@ -1,5 +1,8 @@
+import { doc, getDoc } from "firebase/firestore";
 import { create } from "zustand";
 import { fetchProfiles, fetchScenes, listCustomCharacters } from "@/lib/api";
+import { db } from "@/lib/firebase";
+import { loadImageHost } from "@/lib/images";
 import type { CustomCharacter, Profile, Scene } from "@/lib/types";
 import { errorMessage } from "@/lib/utils";
 
@@ -53,6 +56,11 @@ export const useCatalog = create<CatalogState>((set, get) => ({
     if (get().status !== "ready") set({ status: "loading", error: "" });
     inflight = (async () => {
       try {
+        void loadImageHost(async () => {
+          const snap = await getDoc(doc(db(), "internal_url", "image_url"));
+          const host = snap.data()?.host;
+          return typeof host === "string" ? host : null;
+        });
         const [profiles, scenes] = await Promise.all([fetchProfiles(), fetchScenes().catch(() => get().scenes)]);
         set({ profiles, scenes, status: "ready", error: "" });
         try {

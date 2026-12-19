@@ -6,9 +6,11 @@ import { usePaywall, type PaywallReason } from "@/components/plans/paywall";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { useSpicyChat } from "@/hooks/use-spicy";
+import { gatedHref } from "@/lib/nav";
 import { chatHref } from "@/lib/targets";
 import type { ChatTarget } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/stores/auth";
 
 /** The prompt the app shows when she asks for Spicy Chat, or when you keep sending adult messages. */
 export function SpicyInviteSheet({
@@ -75,23 +77,29 @@ export function SpicyButton({
   showPaywall?: (reason: PaywallReason) => void;
 }) {
   const router = useRouter();
+  const signedOut = useAuth((s) => s.status === "signed-out");
   const own = usePaywall();
   const show = showPaywall ?? own.show;
   const spicy = useSpicyChat(target, show);
 
   const locked = inChat ? spicy.locked : !spicy.planUnlocked;
+  const chatStart = gatedHref(chatHref(target.kind, target.id), signedOut);
 
   const press = async () => {
+    if (signedOut) {
+      router.push(chatStart);
+      return;
+    }
     if (inChat) {
       await spicy.enable("chat");
       return;
     }
     if (spicy.planUnlocked) {
       await spicy.syncFlag();
-      router.push(chatHref(target.kind, target.id));
+      router.push(chatStart);
       return;
     }
-    if (await spicy.enable("profile")) router.push(chatHref(target.kind, target.id));
+    if (await spicy.enable("profile")) router.push(chatStart);
   };
 
   const label = inChat

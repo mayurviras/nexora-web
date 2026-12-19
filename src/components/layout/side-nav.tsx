@@ -22,7 +22,7 @@ export function SideNav({ wide }: { wide: boolean }) {
   const profile = useAuth((s) => s.profile);
   const sub = usePlan((s) => s.sub);
   const planId = activePlanId(sub);
-  const name = profile.name || user?.displayName || "Guest";
+  const name = profile.name || user?.displayName || (user ? "Guest" : "Sign in");
   const items = NAV.filter((item) => item.href !== "/me");
 
   return (
@@ -90,7 +90,7 @@ export function SideNav({ wide }: { wide: boolean }) {
       ) : null}
 
       <Link
-        href="/me"
+        href={user ? "/me" : "/login?next=/discover"}
         aria-current={isActive(pathname, "/me") ? "page" : undefined}
         className={cn(
           "flex items-center rounded-2xl transition-colors hover:bg-white/5",
@@ -102,7 +102,7 @@ export function SideNav({ wide }: { wide: boolean }) {
         {wide ? (
           <span className="min-w-0">
             <span className="block truncate text-sm font-semibold">{name}</span>
-            <span className="block truncate text-xs text-ink-3">{user?.email || (user?.isAnonymous ? "Guest" : "Account")}</span>
+            <span className="block truncate text-xs text-ink-3">{user?.email || (user?.isAnonymous ? "Guest" : user ? "Account" : "Sign in to chat")}</span>
           </span>
         ) : null}
       </Link>

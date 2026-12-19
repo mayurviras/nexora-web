@@ -15,8 +15,10 @@ import { CharImage } from "@/components/ui/char-image";
 import { EmptyState, Skeleton } from "@/components/ui/empty";
 import { useCatalogLoader, useProfiles, useTarget } from "@/hooks/use-catalog-views";
 import { imageUrl } from "@/lib/images";
+import { gatedHref } from "@/lib/nav";
 import { chatHref } from "@/lib/targets";
 import type { ChatKind } from "@/lib/types";
+import { useAuth } from "@/stores/auth";
 import { useChats } from "@/stores/chats";
 
 export default function CharacterPage() {
@@ -32,6 +34,7 @@ export default function CharacterPage() {
   const images = useGallery(target);
   const profiles = useProfiles();
   const hasChat = useChats((s) => s.items.some((c) => c.characterId === id && c.isScene === (kind === "s")));
+  const signedOut = useAuth((s) => s.status === "signed-out");
   const actions = useCharacterActions(target);
   const [menu, setMenu] = useState(false);
   const [viewing, setViewing] = useState<string | null>(null);
@@ -61,7 +64,7 @@ export default function CharacterPage() {
   }
 
   const cta = (
-    <Link href={chatHref(kind, id)} className="block">
+    <Link href={gatedHref(chatHref(kind, id), signedOut)} className="block">
       <Button size="lg" block icon={<MessageCircle className="size-5" />}>
         {hasChat ? `Continue with ${target.name}` : kind === "s" ? "Start this scene" : `Chat with ${target.name}`}
       </Button>

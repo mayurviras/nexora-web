@@ -10,6 +10,7 @@ import { fetchCharacterImages } from "@/lib/api";
 import type { ChatTarget } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { imageUrl } from "@/lib/images";
+import { useAuth } from "@/stores/auth";
 import { useIsPaid } from "@/stores/plan";
 import { useCharacterActions } from "./chat-actions";
 import { SpicyButton } from "./spicy-ui";
@@ -18,8 +19,9 @@ import { SpicyButton } from "./spicy-ui";
 export const FREE_CLEAR_PHOTOS = 2;
 
 export function useGallery(target: ChatTarget | null) {
+  const signedIn = Boolean(useAuth((s) => s.user));
   const [state, setState] = useState<{ id: string; images: string[] }>({ id: "", images: [] });
-  const id = target?.kind === "c" && !target.id.startsWith("UC") ? target.id : "";
+  const id = signedIn && target?.kind === "c" && !target.id.startsWith("UC") ? target.id : "";
   useEffect(() => {
     if (!id) return;
     let live = true;

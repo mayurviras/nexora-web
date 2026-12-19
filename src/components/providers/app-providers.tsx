@@ -23,7 +23,8 @@ export function AppProviders({ children }: { children: ReactNode }) {
       if (!user) {
         stopUserSync();
         useThreads.setState({ threads: {} });
-        useCatalog.getState().reset();
+        useCatalog.getState().setCustoms([]);
+        useCatalog.getState().setLanguage("");
         auth.setUser(null);
         auth.setProfile({}, "signed-out");
         return;

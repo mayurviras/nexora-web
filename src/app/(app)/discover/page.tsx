@@ -29,6 +29,7 @@ export default function DiscoverPage() {
   const profiles = useProfiles();
   const paid = useIsPaid();
   const isMobile = useIsMobile();
+  const signedIn = Boolean(useAuth((s) => s.user));
   useAuth((s) => s.profile.name);
 
   const [stored, setStored] = useState<Mode | null>(null);
@@ -77,7 +78,7 @@ export default function DiscoverPage() {
 
   return (
     <Page
-      title={`Hi, ${userFirstName()}`}
+      title={signedIn ? `Hi, ${userFirstName()}` : "Discover"}
       subtitle="Interesting profiles who match your vibe"
       actions={
         <>

@@ -33,3 +33,12 @@ export function safeNext(value: string | null | undefined, fallback = "/discover
   if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return fallback;
   return value;
 }
+
+export function loginHref(next: string) {
+  return `/login?next=${encodeURIComponent(next)}`;
+}
+
+/** Chat and other signed-in routes send unsigned visitors to login first. */
+export function gatedHref(href: string, signedOut: boolean) {
+  return signedOut ? loginHref(href) : href;
+}
