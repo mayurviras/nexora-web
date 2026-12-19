@@ -40,6 +40,7 @@ npm run dev                  # http://localhost:3000
 | `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_APP_ID` | From a **Web app** in the Firebase console (same project as the mobile app) |
 | `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `..._AUTH_DOMAIN`, `..._STORAGE_BUCKET`, `..._MESSAGING_SENDER_ID` | Defaults to the Nexora project |
 | `NEXT_PUBLIC_SITE_URL` | Used for metadata and share links |
+| `FIREBASE_SERVICE` | Server only. Service account JSON, same value as on the Node API. Without it `/marketing` still redirects but clicks are not recorded |
 
 ### Razorpay
 
@@ -63,6 +64,15 @@ npm start           # production server (used on Railway)
 ## Deploy (Railway)
 
 `railway.json` runs `npm start` and checks `/health`. Set the `NEXT_PUBLIC_*` variables as build-time variables, because Next inlines them during `npm run build`.
+
+## Marketing links
+
+Share `/marketing?id=<campaign id>` (letters, numbers, `-` and `_`, up to 64 characters) in ads and influencer posts. Android goes to the Play Store, every other device to `/discover`.
+
+Each click is written to Firestore. New ids are created on their first click, and link preview bots are not counted.
+
+- `track_marketing/{id}`: `click` (total), `platform_clicks` (total per platform), and `timestamp`, `ipaddress`, `platform` of the latest click
+- `track_marketing/{id}/clicks/{auto id}`: `timestamp`, `ipaddress`, `platform` for every click
 
 ## Legacy pages
 
